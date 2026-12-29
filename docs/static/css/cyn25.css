@@ -1,7 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (c) 2026 its_violet (github.com/ItssViolet) */
-/* Cyn25's colors over tokens.css: black, warm white and amber, as on the radio's screens. */
+/* Cyn25's look over tokens.css and site.css: hazard yellow and black, after the disassembly drones of Murder Drones.
+   Everything is drawn here: no picture or logo from the show. */
 :root {
+	--radius: 3px;
+	--radius-sm: 2px;
+	--eye: #ffd21a;
+	--hazard: repeating-linear-gradient(-45deg, #ffd21a 0 14px, #0a0a0b 14px 28px);
+	--hazard-thin: repeating-linear-gradient(-45deg, #ffd21a 0 7px, #0a0a0b 7px 14px);
+	--hex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='145.5' viewBox='0 0 84 145.5'%3E%3Cpath d='M42 0V24.2L84 48.5V97L42 121.2V145.5M42 24.2L0 48.5V97L42 121.2' fill='none' stroke='%23b08c00' stroke-opacity='.16' stroke-width='1.5'/%3E%3C/svg%3E");
 	--accent: #7a4b00;
 	--accent-2: #5c4630;
 	--accent-soft: #f6e8cf;
@@ -23,29 +30,137 @@
 }
 
 :root[data-theme="dark"] {
-	--bg: #0d0c0b;
-	--surface: #181614;
-	--surface-2: #25211d;
+	--bg: #09090a;
+	--surface: #141416;
+	--surface-2: #222226;
 	--text: #f7f0e6;
 	--muted: #bdb1a2;
 	--faint: #a1968a;
-	--border: #3b352e;
-	--accent: #f8b020;
-	--accent-2: #d99a2b;
+	--border: #3a3a40;
+	--accent: #ffd21a;
+	--accent-2: #e0a800;
 	--accent-text: #1a1204;
-	--accent-soft: #33270f;
-	--signal: #f8b020;
-	--signal-soft: #33270f;
-	--gold: #f8b020;
-	--link: #ffc34d;
-	--focus: #ffc34d;
-	--code-bg: #25211d;
+	--accent-soft: #2e2806;
+	--signal: #ffd21a;
+	--signal-soft: #2e2806;
+	--gold: #ffd21a;
+	--link: #ffdd55;
+	--focus: #ffdd55;
+	--code-bg: #222226;
 	--glow: none;
 }
 
-.brand b { color: #f8b020; font: inherit; display: inline; }
+.brand b { color: var(--accent); font: inherit; display: inline; }
 .page-home ul li { margin-block: 0.5rem; }
 .page-home img { max-width: 100%; height: auto; border-radius: 10px; }
 .guide img { max-width: 100%; height: auto; border-radius: 10px; }
 .guide .table-wrap { overflow-x: auto; }
 .guide li { margin-block: 0.35rem; }
+
+/* the page: hexagons behind, hazard tape under the menu and over the footer */
+body { background-image: var(--hex); background-size: 84px 145.5px; }
+.site-header { border-bottom: 0; }
+.site-header::after { content: ""; display: block; height: 10px; background: var(--hazard); }
+.site-footer { border-top: 0; padding-top: 0; }
+.site-footer::before { content: ""; display: block; height: 10px; background: var(--hazard); margin-bottom: var(--space-4); }
+.brand, h1, h2, .stepper li, .station-model { font-family: var(--font-mono); }
+.brand { letter-spacing: 0.04em; font-size: 1.25rem; }
+h1, .page-head h1 { text-transform: uppercase; letter-spacing: -0.03em; font-weight: 800; }
+.guide h2, .page-home h2, .creator-card h2 { display: flex; align-items: center; gap: 0.6rem; text-transform: uppercase; }
+.guide h2::before, .page-home h2::before, .creator-card h2::before { content: ""; flex: none; width: 2.2rem; height: 0.9rem; background: var(--hazard-thin); }
+.station-model { display: inline-block; background: var(--eye); color: #0a0a0b; font-weight: 800; padding: 0.1rem 0.6rem; margin-bottom: var(--space-3); }
+
+/* panels: a strip of tape along the top; buttons: tape on the edge */
+.panel, dialog.confirm, dialog.editor-dialog { border-top: 0; }
+.panel::before, dialog.confirm::before, dialog.editor-dialog::before { content: ""; display: block; height: 6px; background: var(--hazard-thin); }
+.panel::before { margin: calc(-1 * clamp(16px, 3vw, 26px)) calc(-1 * clamp(16px, 3vw, 26px)) clamp(16px, 3vw, 26px); }
+dialog.confirm::before { margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) var(--space-4); }
+dialog.editor-dialog::before { margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-4); }
+.panel .panel { border-top: 1px solid var(--border); }
+.panel .panel::before { content: none; }
+.btn-primary { font-weight: 800; position: relative; padding-left: 1.7rem; background: var(--hazard-thin) left / 0.8rem 100% no-repeat, var(--accent); }
+.btn-primary:hover { background: var(--hazard-thin) left / 0.8rem 100% no-repeat, var(--accent); }
+.choice:hover:not(:disabled) { border-color: var(--accent); box-shadow: inset 5px 0 0 var(--accent); }
+.stepper li, .stepper li::before { border-radius: 2px; }
+.page-head .notice { margin-top: var(--space-4); }
+.progress { height: 18px; border-radius: 0; border: 1px solid var(--accent); }
+.progress > span { background-color: var(--eye); background-image: var(--hazard); }
+.progress.active > span { background-image: var(--hazard); background-size: auto; animation: tape 1.2s linear infinite; }
+@keyframes tape { to { background-position: 39.6px 0; } }
+
+/* the drone: a black visor with two eyes, and what it says */
+.drone { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); }
+.visor {
+	--look-x: 0; --look-y: 0; --w: 132px;
+	flex: none; width: var(--w); height: calc(var(--w) * 0.56); position: relative; overflow: hidden; cursor: pointer;
+	display: flex; justify-content: center; align-items: center; gap: calc(var(--w) * 0.13);
+	background: radial-gradient(ellipse at 50% 20%, #26262b, #050506 70%); border: calc(var(--w) * 0.022) solid #35353b;
+	border-radius: 34% 34% 42% 42% / 48% 48% 56% 56%; box-shadow: 0 0 calc(var(--w) * 0.18) rgb(255 210 26 / 18%), inset 0 0 calc(var(--w) * 0.1) #000;
+}
+/* scan lines on its glass */
+.visor::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgb(0 0 0 / 35%) 0 1px, transparent 1px 3px); }
+/* eyes as two crosses */
+.visor i {
+	display: block; position: relative; width: calc(var(--w) * 0.24); height: calc(var(--w) * 0.24); filter: drop-shadow(0 0 calc(var(--w) * 0.035) var(--eye));
+	translate: calc(var(--look-x) * var(--w) * 0.06) calc(var(--look-y) * var(--w) * 0.04);
+	animation: blink 5.5s infinite;
+}
+.visor i::before, .visor i::after {
+	content: ""; position: absolute; left: -8%; right: -8%; top: 39%; height: 22%; border-radius: 99px; background: var(--eye); rotate: 45deg;
+}
+.visor i::after { rotate: -45deg; }
+@keyframes blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(0.06); } }
+.drone[data-mood="work"] .visor i { animation: look 1.6s ease-in-out infinite alternate; }
+.drone[data-mood="work"] .visor i::before { rotate: 0deg; }
+.drone[data-mood="work"] .visor i::after, .drone[data-mood="ok"] .visor i::before, .drone[data-mood="ok"] .visor i::after { content: none; }
+@keyframes look { from { transform: translateX(-45%); } to { transform: translateX(45%); } }
+.drone[data-mood="ok"] .visor i {
+	height: calc(var(--w) * 0.15); width: calc(var(--w) * 0.18); border: solid var(--eye); border-width: calc(var(--w) * 0.05) 0 0;
+	border-radius: 50% 50% 0 0 / 100% 100% 0 0; animation: none;
+}
+/* an error: the crosses turn red */
+.drone[data-mood="bad"] .visor { --eye: #ff3b30; }
+.drone[data-mood="bad"] .visor i { animation: none; }
+.visor.poke { animation: jolt 0.45s steps(5); }
+.drone[data-mood="bad"] .visor { animation: jolt 0.6s steps(5) 2; }
+@keyframes jolt { 20% { transform: translate(-5px, 2px) skewX(-5deg); } 40% { transform: translate(5px, -2px); } 60% { transform: translate(-3px, -2px) skewX(4deg); } 80% { transform: translate(2px, 1px); } }
+/* the flasher scrolls to its steps: leave the face in view above them */
+#flasher { scroll-margin-top: 180px; }
+.drone-line { margin: 0; font-family: var(--font-mono); font-size: 0.95rem; color: var(--text); border-left: 4px solid var(--accent); padding: 0.3rem 0 0.3rem 0.8rem; min-height: 1.5em; }
+
+.home-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--space-6); align-items: center; }
+.home-top h1 { font-size: clamp(3.2rem, 9vw, 7rem); line-height: 1; }
+.home-top .drone { flex-direction: column; margin: 0; }
+.home-top .visor { --w: clamp(200px, 27vw, 340px); }
+/* the arms' tape on both sides of the big visor */
+.home-face { position: relative; padding: var(--space-6) 0; display: grid; place-items: center; width: 100%; }
+.home-face::before, .home-face::after { content: ""; position: absolute; top: 8%; bottom: 8%; width: 26px; background: var(--hazard); }
+.home-face::before { left: 0; } .home-face::after { right: 0; }
+@media (max-width: 760px) {
+	.home-top { grid-template-columns: 1fr; }
+	.visor { --w: 92px; }
+	.brand b { display: inline; font-size: inherit; }
+}
+
+/* a heading that breaks up for a moment, then holds still */
+.glitch { position: relative; width: fit-content; }
+.glitch::before, .glitch::after { content: attr(data-text) / ""; position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.glitch::before { color: var(--accent); animation: tear 7s steps(1) infinite; }
+.glitch::after { color: var(--bad); animation: tear 7s steps(1) -0.12s infinite reverse; }
+@keyframes tear {
+	0%, 93%, 100% { opacity: 0; transform: none; clip-path: inset(0 0 100% 0); }
+	94% { opacity: 1; transform: translate(-7px, 1px); clip-path: inset(12% 0 62% 0); }
+	96% { opacity: 1; transform: translate(6px, -1px); clip-path: inset(55% 0 20% 0); }
+	98% { opacity: 1; transform: translate(-4px, 0); clip-path: inset(34% 0 48% 0); }
+}
+/* nothing moves but the eyes and the bar while the radio is being written */
+.transfer .glitch::before, .transfer .glitch::after { animation: none; }
+.lost { text-align: center; }
+.lost .drone { flex-direction: column; }
+.lost .visor { --w: min(360px, 80vw); }
+.lost .glitch { margin-inline: auto; }
+@media (prefers-reduced-motion: reduce) {
+	.visor, .visor i, .drone .visor i, .drone .visor, .glitch::before, .glitch::after, .progress.active > span { animation: none !important; }
+}
+/* the main button is hazard yellow in the light theme too */
+.btn-primary, .btn-primary:hover { background: var(--hazard-thin) left / 0.8rem 100% no-repeat, #ffd21a; border-color: #ffd21a; color: #1a1204; }

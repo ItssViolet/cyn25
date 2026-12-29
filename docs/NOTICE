@@ -6,7 +6,7 @@ Modified in 2026 by lyra XE1POC: https://github.com/donttellmeimcute/dm32-web-cp
 Modified in 2026 by its_violet for Cyn25: English pages only, new name and colors, the DM-32UV only, its
 own list of versions, no visit counter, no error reports (tools/upstream.py lists the changes). Every file keeps its SPDX header.
 
-static/css/cyn25.css: Copyright (c) 2026 its_violet, GPL-3.0-or-later.
+static/cyn25.js, static/css/cyn25.css: Copyright (c) 2026 its_violet, GPL-3.0-or-later.
 static/js/flasher/releases.js: Copyright (c) 2026 its_violet, GPL-3.0-or-later.
 downloads/rfoundry-tool.zip: RadioFoundry's command-line tool, MIT, for the flasher's manual install kit.
 firmware/: Cyn25, GPL-3.0-or-later. Its source is in this repository.
