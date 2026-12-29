@@ -1,3 +1,4 @@
 firmware/work/
 __pycache__/
 *.bin
+!docs/firmware/*.bin

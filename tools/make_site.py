@@ -4,58 +4,81 @@
 """Write the Cyn25 web site (docs/): the front page and the codeplug editor.
 
     make_site.py                    rewrite the pages, after a change to site_config.json or to this file
-    make_site.py --editor DIR       also take the editor's scripts and styles from a checkout of
-                                    github.com/donttellmeimcute/dm32-web-cps-flasher. This overwrites our own changes
-                                    under docs/static: look at `git diff` before you commit
+    make_site.py --upstream DIR     also take the flasher's and the editor's files from a checkout of
+                                    github.com/donttellmeimcute/dm32-web-cps-flasher, with the changes in upstream.py.
+                                    Look at `git diff` before you commit
 
 site_config.json holds the version and the links. A donation link left empty is left out of the pages.
 """
 import argparse
+import hashlib
 import html
 import json
 import re
-import shutil
-import subprocess
 from pathlib import Path
+
+import upstream
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / 'docs'
 CFG = json.loads((ROOT / 'tools/site_config.json').read_text())
-STRINGS = ROOT / 'tools/editor_strings.json'
+STRINGS = ROOT / 'tools/strings.json'
 
 
-def take_editor(src):
-	js, seen = src / 'static/js', set()
+GUIDES = (('spectrum', 'Spectrum guide', 'How to use the Spectrum on Cyn25: bars, waterfall, keys and settings.'),
+          ('compare', 'Cyn25 and RadioFoundry', 'What Cyn25 and RadioFoundry each have on the Baofeng DM-32UV.'))
 
-	def follow(path):
-		path = path.resolve()
-		if path in seen:
-			return
-		seen.add(path)
-		for m in re.findall(r'''(?:from|import)\s*\(?\s*["'](\.[^"'?]+)''', path.read_text()):
-			follow(path.parent / m)
-	follow(js / 'site.js')
-	follow(js / 'editor/app.js')
-	shutil.rmtree(SITE / 'static/js', ignore_errors=True)
-	for path in seen:
-		out = SITE / 'static/js' / path.relative_to(js.resolve())
-		out.parent.mkdir(parents=True, exist_ok=True)
-		out.write_text(re.sub(r'(\.js)\?v=[0-9a-z]+', r'\1', path.read_text()))
-	(SITE / 'static/css').mkdir(parents=True, exist_ok=True)
-	for name in ('tokens.css', 'site.css'):
-		shutil.copyfile(src / 'static/css' / name, SITE / 'static/css' / name)
-	page = (src / 'en/codeplug/index.html').read_text()
-	strings = json.loads(re.search(r'id="i18n">(.*?)</script>', page, re.S)[1])
-	strings['editor.update.text'] = strings['editor.update.text'].replace('RadioFoundry {version}', 'Cyn25 {version}')
-	STRINGS.write_text(json.dumps(strings, indent=1, ensure_ascii=False, sort_keys=True) + '\n')
-	data = SITE / 'data'
-	data.mkdir(exist_ok=True)
-	radios = json.loads((src / 'data/radios.json').read_text())
-	radios['radios'] = [r for r in radios['radios'] if r['id'] == 'dm32']
-	(data / 'radios.json').write_text(json.dumps(radios, indent=1, ensure_ascii=False) + '\n')
-	commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=src, capture_output=True, text=True, check=True).stdout
-	(SITE / 'UPSTREAM.txt').write_text('Codeplug editor from https://github.com/donttellmeimcute/dm32-web-cps-flasher\n'
-	                                   'commit ' + commit)
+FLASH = '''<section class="wrap section page-head compact">
+<h1>Install or update</h1>
+<p class="lead">For the Baofeng DM-32UV only. Use Chrome or Edge on a computer, with the programming cable.</p>
+</section>
+<dialog id="beta-notice" class="confirm beta-notice" aria-labelledby="beta-notice-title">
+	<h2 id="beta-notice-title" tabindex="-1" autofocus>Before you start</h2>
+	<p>Cyn25 is experimental and runs only on the <strong>Baofeng DM-32UV</strong>. Do not install it on another radio.</p>
+	<ul>
+		<li>Save a backup when the page offers one, and keep the original Baofeng firmware file.</li>
+		<li>An installation can stop partway, for example on a bad cable. You can start it again.</li>
+		<li>The installer does not write the part of the radio that starts update mode, so you can install again or go
+			back to the original firmware.</li>
+	</ul>
+	<p class="beta-links"><a href="ISSUES" target="_blank" rel="noopener">Report a problem</a></p>
+	<form method="dialog" class="confirm-actions"><button class="btn btn-primary" value="ok">Continue</button></form>
+</dialog>
+<section class="wrap section">
+	<noscript><p class="notice">This page needs JavaScript.</p></noscript>
+	<div id="flasher" class="flasher" aria-live="polite"><p class="muted">Loading…</p></div>
+</section>'''
+
+
+def inline(text):
+	text = html.escape(text, quote=False)
+	text = re.sub(r'!\[([^]]*)\]\(\.\./images/([^)]+)\)', r'<img src="../static/img/\2" alt="\1">', text)
+	text = re.sub(r'\((\w+)\.md\)', r'(../\1/index.html)', text)
+	text = re.sub(r'\[([^]]+)\]\(([^)]+)\)', r'<a href="\2">\1</a>', text)
+	text = re.sub(r'`([^`]+)`', r'<code>\1</code>', text)
+	return re.sub(r'\*\*([^*]+)\*\*', r'<b>\1</b>', text)
+
+
+def guide(name):
+	"""guides/NAME.md as HTML: headings, paragraphs, lists, tables, bold, links and images, which is all they use."""
+	out = []
+	for block in re.split(r'\n\s*\n', (ROOT / 'guides' / (name + '.md')).read_text().strip()):
+		lines = block.splitlines()
+		head = re.match(r'(#+) (.*)', lines[0])
+		if head:
+			out.append('<h%d>%s</h%d>' % (len(head[1]), inline(head[2]), len(head[1])))
+		elif lines[0].startswith('|'):
+			rows = [[inline(c.strip()) for c in line.strip('|').split('|')] for line in lines if not re.match(r'\|[-:| ]+$', line)]
+			row = lambda cells, tag: '<tr>%s</tr>' % ''.join('<%s>%s</%s>' % (tag, c, tag) for c in cells)
+			out.append('<div class="table-wrap"><table><thead>%s</thead><tbody>%s</tbody></table></div>'
+			           % (row(rows[0], 'th'), '\n'.join(row(r, 'td') for r in rows[1:])))
+		elif re.match(r'(-|1\.) ', lines[0]):
+			tag = 'ul' if lines[0].startswith('-') else 'ol'
+			items = re.split(r'\n(?:-|\d+\.) ', '\n' + block)[1:]
+			out.append('<%s>%s</%s>' % (tag, ''.join('<li>%s</li>' % inline(' '.join(i.split())) for i in items), tag))
+		else:
+			out.append('<p>%s</p>' % inline(' '.join(lines)))
+	return '\n'.join(out)
 
 
 def support(root):
@@ -101,7 +124,8 @@ def page(path, title, about, cls, body, scripts=''):
 			<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
 		</div>
 		<nav id="site-nav" class="site-nav" aria-label="Main">
-			{nav('index.html', 'Home')}{nav('codeplug/index.html', 'Codeplug editor')}<a href="{CFG['repo']}">GitHub</a>
+			{nav('index.html', 'Home')}{nav('flash/index.html', 'Flasher')}{nav('codeplug/index.html', 'Codeplug editor')}
+			{nav('spectrum/index.html', 'Spectrum guide')}{nav('compare/index.html', 'Comparison')}<a href="{CFG['repo']}">GitHub</a>
 		</nav>
 	</div>
 </header>
@@ -127,16 +151,17 @@ def page(path, title, about, cls, body, scripts=''):
 
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-	ap.add_argument('--editor', type=Path)
+	ap.add_argument('--upstream', type=Path)
 	args = ap.parse_args()
-	if args.editor:
-		take_editor(args.editor)
+	if args.upstream:
+		upstream.take(args.upstream, SITE, STRINGS)
 	data = SITE / 'data'
+	tool = (SITE / 'downloads/rfoundry-tool.zip').read_bytes()
+	kit = {'zip': 'downloads/rfoundry-tool.zip', 'sha256': hashlib.sha256(tool).hexdigest(), 'size': len(tool)}
 	(data / 'site.json').write_text(json.dumps({
 		'format': 'rfoundry-site/1', 'version': CFG['version'], 'git': '', 'repo': CFG['repo'],
-		'community': CFG['repo'] + '/issues', 'reports': {'sentry_dsn': ''}}, indent=1) + '\n')
-	# No update offers yet: the editor compares the base firmware's date, which would offer the base over Cyn25
-	(data / 'releases.json').write_text('{"releases": []}\n')
+		'community': CFG['repo'] + '/issues', 'reports': {'sentry_dsn': ''},
+		'tool': kit}, indent=1) + '\n')
 	page('index.html', 'Cyn25: firmware for the Baofeng DM-32UV',
 	     'Cyn25, an open firmware for the Baofeng DM-32UV with a spectrum display, faster scan and new screens.',
 	     'page-home', f'''<section class="wrap section page-head">
@@ -144,22 +169,31 @@ def main():
 <h1>Cyn25</h1>
 <p class="lead">An open firmware for the Baofeng DM-32UV, with a spectrum display, a faster scan and new screens.
 Based on donttellmeimcute, a fork of RadioFoundry.</p>
-<p class="page-actions"><a class="btn btn-primary" href="{CFG['repo']}/releases">Download</a>
+<p class="notice">Cyn25 runs only on the Baofeng DM-32UV. Do not install it on another radio.</p>
+<p class="page-actions"><a class="btn btn-primary" href="flash/index.html">Install or update</a>
 <a class="btn btn-quiet" href="codeplug/index.html">Codeplug editor</a>
-<a class="btn btn-quiet" href="{CFG['repo']}#install">How to install</a></p>
+<a class="btn btn-quiet" href="{CFG['repo']}/releases">All versions</a></p>
 </section>
 <section class="wrap section">
 <img src="static/img/home-screens.png" alt="The Operator, Instrument and Daylight home screens" width="1144" height="512">
 <h2>What it adds</h2>
 <ul>
-<li><b>Spectrum:</b> bars and a waterfall for airband, CB, 2 m, marine, 70 cm, PMR446, MURS, FRS/GMRS or your own range.</li>
+<li><b><a href="spectrum/index.html">Spectrum</a>:</b> bars and a waterfall for airband, CB, 2 m, marine, 70 cm, PMR446, MURS, FRS/GMRS or your own range.</li>
 <li><b>Scan:</b> about 100 frequencies a second in the VFO, and you can turn it around with the knob.</li>
 <li><b>Home screens:</b> Operator, Instrument and Daylight, with every FM detail and the MDC1200 ID.</li>
 <li><b>Call alert:</b> rings until you answer, with six ringtones and a silent setting.</li>
 </ul>
+<p><a href="compare/index.html">Compare Cyn25 with RadioFoundry</a></p>
 <p class="notice">Experimental firmware. Keep a backup of your radio, and transmit only where you are licensed to.</p>
 </section>''')
 	strings = json.dumps(json.loads(STRINGS.read_text()), ensure_ascii=False).replace('</', '<\\/')
+	for name, title, about in GUIDES:
+		page(name + '/index.html', title + ' · Cyn25', about, 'page-guide',
+		     '<section class="wrap section guide">\n%s\n</section>' % guide(name))
+	page('flash/index.html', 'Install or update · Cyn25', 'Install or update Cyn25 on a Baofeng DM-32UV from the browser.',
+	     'page-flash', FLASH.replace('ISSUES', CFG['repo'] + '/issues'),
+	     '<script type="application/json" id="i18n">%s</script>\n'
+	     '<script type="module" src="../static/js/flasher/app.js"></script>\n' % strings)
 	page('codeplug/index.html', 'Codeplug editor · Cyn25',
 	     'Edit channels, zones and contacts, then write them to the radio or save them to a file.', 'page-codeplug',
 	     '''<section class="wrap section page-head compact">

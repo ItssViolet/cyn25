@@ -3,9 +3,9 @@
 Cyn25 is by its_violet ([ItssViolet](https://github.com/ItssViolet)). It is a small part on top of other people's work:
 
 - **lyra XE1POC** ([donttellmeimcute](https://github.com/donttellmeimcute)): DM32-nxdn-p25, the firmware Cyn25 is based
-  on, and the web site its codeplug editor comes from. GPL-3.0-or-later; the site is MIT.
+  on, and the web site its flasher and codeplug editor come from. GPL-3.0-or-later; the site is MIT.
 - **The RadioFoundry Authors**: [RadioFoundry](https://github.com/RadioFoundry/RadioFoundry), the firmware under both,
-  and the original codeplug editor. MIT.
+  and the original flasher and codeplug editor. MIT.
 - **tylerwatt12 (KD8ZMM)**: [Open25-DM32](https://github.com/tylerwatt12/Open25-DM32). GPL-3.0.
 - **pyopower** and the [M17Forge](https://github.com/pyopower/M17Forge) contributors: microphone gain control and
   limiter. MIT.

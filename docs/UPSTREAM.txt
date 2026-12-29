@@ -1,2 +1,2 @@
-Codeplug editor from https://github.com/donttellmeimcute/dm32-web-cps-flasher
+Web flasher and codeplug editor from https://github.com/donttellmeimcute/dm32-web-cps-flasher
 commit dbf06f3cefe11f08ad1e72f598bf728b3201d37e

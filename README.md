@@ -1,10 +1,10 @@
 # Cyn25
 
 An open firmware for the **Baofeng DM-32UV**, with a spectrum display, a faster scan and new screens.
-Based on [donttellmeimcute's DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25), a fork of
+**It runs only on the DM-32UV. Do not install it on another radio.** Based on [donttellmeimcute's DM32-nxdn-p25](https://github.com/donttellmeimcute/DM32-nxdn-p25), a fork of
 [RadioFoundry](https://github.com/RadioFoundry/RadioFoundry).
 
-[Download](../../releases) · [Codeplug editor](https://itssviolet.github.io/cyn25/codeplug/) · [Changes](CHANGELOG.md) · [Report a problem](../../issues)
+[Install or update](https://itssviolet.github.io/cyn25/flash/) · [Codeplug editor](https://itssviolet.github.io/cyn25/codeplug/) · [Spectrum guide](guides/spectrum.md) · [Changes](CHANGELOG.md) · [Report a problem](../../issues)
 
 > **Experimental firmware.** You install it at your own risk. Keep a backup of your radio, and transmit only on
 > frequencies you are licensed to use.
@@ -14,7 +14,8 @@ Based on [donttellmeimcute's DM32-nxdn-p25](https://github.com/donttellmeimcute/
 ## What Cyn25 adds
 
 - **Spectrum.** Bars and a waterfall for the air band, CB, 2 m, marine, 70 cm, LPD433, PMR446, MURS, FRS/GMRS, the
-  area around the VFO or your own range. Press OK to listen on the cursor's frequency.
+  area around the VFO or your own range. The [Spectrum guide](guides/spectrum.md) explains the screen, the keys and
+  the **Peaks:Waterfall** setting.
 - **Faster scan.** The VFO scan reads about 100 frequencies a second. Turn the knob to change its direction.
 - **Three home screens.** Operator, Instrument and Daylight show tones, bandwidth, power, squelch and the MDC1200 IDs
   heard, all at once.
@@ -27,18 +28,37 @@ FM, DMR, P25, NXDN, M17, YSF, D-STAR and the other modes come from the base firm
 
 ![The spectrum's band list and sweeps](images/spectrum.png)
 
-## Install
+## Compared with RadioFoundry
 
-You need a computer with Chrome or Edge, the programming cable, and the Baofeng firmware file or a backup of your radio.
+| On the DM-32UV | Cyn25 | RadioFoundry |
+|---|---|---|
+| Spectrum with bars and waterfall | Yes | No |
+| VFO scan at about 100 frequencies a second | Yes | No |
+| Operator, Instrument and Daylight home screens | Yes | No |
+| Call alert | Rings until you answer | Rings twice |
+| MDC1200 IDs on FM channels | Yes | No |
+| M17 and D-STAR | Yes, experimental | No |
+| P25 Phase 2 receive | No | Yes |
+| Share zones between radios | No | Yes |
+| Runs on other radios | No | Yes |
 
-1. Download the `.bin` file from [Releases](../../releases).
-2. Open [donttellmeimcute's web flasher](https://donttellmeimcute.github.io/dm32-web-cps-flasher/en/flash/) and choose
-   the DM-32UV.
-3. For the build, choose **Use my own firmware build** and select the `.bin` file.
-4. Follow the steps. Let the flasher make a backup, and keep that file private: it holds your radio's calibration.
-5. Do not unplug the radio until the flasher says it has finished.
+The [full comparison](guides/compare.md) also says which features come from donttellmeimcute's firmware.
 
-The `.bin` does not contain the AMBE codec that DMR voice needs. The flasher takes it from your own radio or from the
+## Install or update
+
+You need a Baofeng DM-32UV, its programming cable, and Chrome or Edge on a computer. For a first installation, also keep
+the original Baofeng firmware file at hand.
+
+1. Open the [Cyn25 flasher](https://itssviolet.github.io/cyn25/flash/).
+2. Choose **Install** if the radio has its original firmware. Choose **Update** if it already runs Cyn25,
+   donttellmeimcute or RadioFoundry. An update keeps your channels, settings and calibration.
+3. Follow the steps. Keep the backup the page makes, and keep it private: it holds your radio's calibration.
+4. Do not unplug the radio until the page says it has finished.
+
+The flasher always offers the newest version. Older ones are in [Releases](../../releases): to install one, open **Use
+my own firmware build** in the flasher and select the `.bin` file.
+
+The firmware does not contain the AMBE codec that DMR voice needs. The flasher takes it from your own radio or from the
 Baofeng firmware file you select.
 
 ## Codeplug editor
@@ -47,8 +67,8 @@ The [codeplug editor](https://itssviolet.github.io/cyn25/codeplug/) edits channe
 database in the browser. Your codeplug stays on your computer. Choose the ringtone and the Spectrum options on the
 radio: the editor does not have them yet.
 
-To run it without a connection, download this repository, open a terminal in its folder and run
-`python3 -m http.server 8000 --directory docs`. Then open <http://localhost:8000/codeplug/>.
+To use the site and the flasher from your computer, download this repository and run `python3 tools/serve.py`. It opens
+them in the browser: use Chrome or Edge.
 
 ## Build it yourself
 
@@ -65,6 +85,9 @@ python3 firmware/build.py                     # compiles
 
 The toolchain is needed once. All of Cyn25's changes are in [`firmware/cyn25.patch`](firmware/cyn25.patch), on the
 base's commit `ddd4f2f6`.
+
+To publish a version, set its number in `core/fork.h` (in the patch) and in `tools/site_config.json`, build it, then run
+`python3 tools/add_release.py v2.3` and `python3 tools/make_site.py`. The flasher then offers it.
 
 ## Support
 

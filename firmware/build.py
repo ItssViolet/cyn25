@@ -47,6 +47,16 @@ def run(*args, **kw):
 	subprocess.run([str(a) for a in args], check=True, **kw)
 
 
+def base_time():
+	return int(subprocess.run(['git', 'log', '-1', '--format=%ct', BASE_COMMIT], cwd=BASE, check=True, capture_output=True,
+	                          text=True).stdout)
+
+
+def make_args():
+	return ['BOARD=dm32', 'CROSS=%s' % (BASE / 'toolchain/bin/csky-elf-'), 'GITVERSION=' + BASE_COMMIT, 'GITDIRTY=',
+	        'RFOUNDRY_GIT_TIME=%d' % base_time(), *CONFIG]
+
+
 def main():
 	ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	ap.add_argument('--source-only', action='store_true')
@@ -56,9 +66,8 @@ def main():
 	if not BASE.exists():
 		run('git', 'clone', BASE_URL, BASE)
 	run('git', 'checkout', '-q', '--detach', BASE_COMMIT, cwd=BASE)
-	cross = BASE / 'toolchain/bin/csky-elf-'
-	if not args.source_only and not Path(str(cross) + 'gcc').exists():
-		raise SystemExit('No toolchain in %s yet: see "Build it yourself" in README.md' % cross.parent)
+	if not args.source_only and not (BASE / 'toolchain/bin/csky-elf-gcc').exists():
+		raise SystemExit('No toolchain in %s yet: see "Build it yourself" in README.md' % (BASE / 'toolchain/bin'))
 	run(sys.executable, '-c', PREPARE, BASE / 'tools', TREE)
 	run('git', 'apply', '--binary', HERE / 'cyn25.patch', cwd=TREE)
 	if args.picture:
@@ -66,10 +75,7 @@ def main():
 	print('Source tree:', TREE)
 	if args.source_only:
 		return
-	date = subprocess.run(['git', 'log', '-1', '--format=%ct', BASE_COMMIT], cwd=BASE, check=True, capture_output=True,
-	                      text=True).stdout.strip()
-	run('make', '-j%d' % args.jobs, 'BOARD=dm32', 'CROSS=%s' % cross, 'GITVERSION=' + BASE_COMMIT, 'GITDIRTY=',
-	    'RFOUNDRY_GIT_TIME=' + date, *CONFIG, 'all', 'stack-check', cwd=TREE)
+	run('make', '-j%d' % args.jobs, *make_args(), 'all', 'stack-check', cwd=TREE)
 	print('Firmware:', TREE / 'build/dm32/rfoundry_dm32.bin')
 
 

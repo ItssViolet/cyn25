@@ -43,6 +43,9 @@
 	--glow: none;
 }
 
-.brand b { color: #f8b020; font: inherit; }
+.brand b { color: #f8b020; font: inherit; display: inline; }
 .page-home ul li { margin-block: 0.5rem; }
 .page-home img { max-width: 100%; height: auto; border-radius: 10px; }
+.guide img { max-width: 100%; height: auto; border-radius: 10px; }
+.guide .table-wrap { overflow-x: auto; }
+.guide li { margin-block: 0.35rem; }

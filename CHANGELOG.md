@@ -11,3 +11,4 @@ The first public version. Compared with the base firmware, DM32-nxdn-p25 at `ddd
 - Operator, Instrument and Daylight home screens.
 - DMR call alert that rings until answered, with a choice of ringtones.
 - New startup screen, PROGRAM screen and About page.
+- Web flasher for installing and updating, and a codeplug editor.

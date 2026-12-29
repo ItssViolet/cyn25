@@ -1,9 +1,12 @@
-Cyn25 web site and codeplug editor
+Cyn25 web site, flasher and codeplug editor
 
-The editor is RadioFoundry's codeplug editor, Copyright (c) 2026 The RadioFoundry Authors, MIT License (LICENSE).
+The flasher and the editor are RadioFoundry's, Copyright (c) 2026 The RadioFoundry Authors, MIT License (LICENSE).
 https://github.com/RadioFoundry/RadioFoundry
 Modified in 2026 by lyra XE1POC: https://github.com/donttellmeimcute/dm32-web-cps-flasher (UPSTREAM.txt has the commit)
-Modified in 2026 by its_violet for Cyn25: English pages only, new name and colors, no flasher, no visit counter, no
-error reports. Every file keeps its SPDX header.
+Modified in 2026 by its_violet for Cyn25: English pages only, new name and colors, the DM-32UV only, its
+own list of versions, no visit counter, no error reports (tools/upstream.py lists the changes). Every file keeps its SPDX header.
 
 static/css/cyn25.css: Copyright (c) 2026 its_violet, GPL-3.0-or-later.
+static/js/flasher/releases.js: Copyright (c) 2026 its_violet, GPL-3.0-or-later.
+downloads/rfoundry-tool.zip: RadioFoundry's command-line tool, MIT, for the flasher's manual install kit.
+firmware/: Cyn25, GPL-3.0-or-later. Its source is in this repository.
