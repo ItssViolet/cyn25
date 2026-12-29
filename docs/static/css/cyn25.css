@@ -1,0 +1,48 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 its_violet (github.com/ItssViolet) */
+/* Cyn25's colors over tokens.css: black, warm white and amber, as on the radio's screens. */
+:root {
+	--accent: #7a4b00;
+	--accent-2: #5c4630;
+	--accent-soft: #f6e8cf;
+	--signal: #7a4b00;
+	--signal-soft: #f6ecdc;
+	--link: #7a4b00;
+	--focus: #7a4b00;
+	--bg: #f6f2ec;
+	--surface-2: #ece5da;
+	--border: #dcd2c3;
+	--text: #1f1a15;
+	--muted: #5b5146;
+	--code-bg: #ece5da;
+	--hero-bg: #0d0c0b;
+	--footer-bg: #0d0c0b;
+	--footer-text: #f7f0e6;
+	--footer-muted: #bdb1a2;
+	--glow: none;
+}
+
+:root[data-theme="dark"] {
+	--bg: #0d0c0b;
+	--surface: #181614;
+	--surface-2: #25211d;
+	--text: #f7f0e6;
+	--muted: #bdb1a2;
+	--faint: #a1968a;
+	--border: #3b352e;
+	--accent: #f8b020;
+	--accent-2: #d99a2b;
+	--accent-text: #1a1204;
+	--accent-soft: #33270f;
+	--signal: #f8b020;
+	--signal-soft: #33270f;
+	--gold: #f8b020;
+	--link: #ffc34d;
+	--focus: #ffc34d;
+	--code-bg: #25211d;
+	--glow: none;
+}
+
+.brand b { color: #f8b020; font: inherit; }
+.page-home ul li { margin-block: 0.5rem; }
+.page-home img { max-width: 100%; height: auto; border-radius: 10px; }
