@@ -27,6 +27,14 @@ CHANGES = {
 		('		get("extended-radio.json").catch(() => ({})),\n		get("tetra.json").catch(() => ({})),\n'
 		 '		get("signal-tools.json").catch(() => ({})),\n		get("signal-tools-eye-candy.json").catch(() => ({})),\n',
 		 '		{}, {}, {}, {},\n'),
+		# a first installation: where to change the Cyndrone look
+		('	app.append(view());\n'
+		 '	app.append(h("div", { class: "nav-bar" },',
+		 '	// the first start is in the Cyndrone look: say where to change it while the radio is written and when it is done\n'
+		 '	if (S.task === "install" && ["write", "done"].includes(step)) app.append(h("div", { class: "notice info", role: "note" },\n'
+		 '		h("p", {}, h("strong", {}, t("flash.look.title")), " ", t("flash.look.text"))));\n'
+		 '	app.append(view());\n'
+		 '	app.append(h("div", { class: "nav-bar" },'),
 	],
 	'flasher/releases.js': None,	# ours, below
 }
@@ -64,6 +72,10 @@ TEXTS = {
 	'flash.update.lead': 'The page reads which radio this is, then installs the latest Cyn25. Your channels and settings '
 	                     'stay.',
 	'flash.update.step_cable': 'Connect the programming cable.',
+	'flash.look.title': 'Not a Murder Drones fan?',
+	'flash.look.text': 'Cyn25 starts with the yellow Cyndrone look. To change it, press OK on the radio and open Settings > '
+	                   'Display > Visual style, then pick Operator, Instrument or Daylight. Theme, in the same menu, only '
+	                   'makes the colors calmer.',
 	'flash.fw.self_text': 'You can also install a Cyn25 .bin file from your computer.',
 }
 

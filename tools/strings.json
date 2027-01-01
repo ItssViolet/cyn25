@@ -1806,6 +1806,8 @@
  "flash.log.reports_kept": "Attached files and your email address are deleted within 90 days.",
  "flash.log.sent": "Sent: a random ID, the task, the radio model, the firmware version and features, the name, size and checksum of the stock firmware file you picked and of the firmware read from your radio, the USB cable's chip (its USB vendor and product IDs), your browser's language setting, the page's steps and decisions, and the result or error. Never your firmware files, backups or radio data.",
  "flash.log.summary": "The radio programming utility reports which radio and firmware you install, restore or back up, and the result, so that failures can be investigated.",
+ "flash.look.text": "Cyn25 starts with the yellow Cyndrone look. To change it, press OK on the radio and open Settings > Display > Visual style, then pick Operator, Instrument or Daylight. Theme, in the same menu, only makes the colors calmer.",
+ "flash.look.title": "Not a Murder Drones fan?",
  "flash.md380.boot0": "Turn the radio off and connect the programming cable.",
  "flash.md380.boot1": "Hold PTT and the side key just above it.",
  "flash.md380.boot2": "Turn the radio on while you hold both keys. The LED blinks; the screen stays dark.",

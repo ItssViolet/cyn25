@@ -857,6 +857,9 @@ function render() {
 		: kitView(missing))) || (step === "restore" && bundleBackend(S.bundle)?.views.restore) || (S.radio && backend().views[step])
 		|| { update: updateView, radio: radioView, build: buildView, bundle: bundleView, symptom: symptomView, recover: recoverView, restart: restartView }[step];
 	if (!missing && transferStep()) app.append(h("p", { class: "notice bad" }, h("strong", {}, t("flash.stay_on_page"))));
+	// the first start is in the Cyndrone look: say where to change it while the radio is written and when it is done
+	if (S.task === "install" && ["write", "done"].includes(step)) app.append(h("div", { class: "notice info", role: "note" },
+		h("p", {}, h("strong", {}, t("flash.look.title")), " ", t("flash.look.text"))));
 	app.append(view());
 	app.append(h("div", { class: "nav-bar" },
 		h("div", { class: "nav-back" },

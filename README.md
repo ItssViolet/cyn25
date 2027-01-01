@@ -59,6 +59,10 @@ the original Baofeng firmware file at hand.
 3. Follow the steps. Keep the backup the page makes, and keep it private: it holds your radio's calibration.
 4. Do not unplug the radio until the page says it has finished.
 
+> **Not a Murder Drones fan?** Cyn25 starts with the yellow Cyndrone look. To change it, press **OK** on the radio and
+> open **Settings > Display > Visual style**, then pick Operator, Instrument or Daylight. **Theme**, in the same menu,
+> only makes the colors calmer.
+
 The flasher always offers the newest version. Older ones are in [Releases](../../releases): to install one, open **Use
 my own firmware build** in the flasher and select the `.bin` file.
 
