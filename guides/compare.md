@@ -14,7 +14,7 @@ Much of what RadioFoundry does not have comes from
 | [Spectrum](spectrum.md) with bars and waterfall | Yes | No | Cyn25 |
 | VFO scan at about 100 frequencies a second | Yes | No | Cyn25 |
 | Change the scan's direction with the knob | Yes | No | Cyn25 |
-| Operator, Instrument and Daylight home screens | Yes | No | Cyn25 |
+| Cyndrone, Operator, Instrument and Daylight home screens | Yes | No | Cyn25 |
 | DMR call alert | Rings until you answer, up to 45 s, with six ringtones | Rings twice | Cyn25 |
 | MDC1200 IDs on FM channels | Yes | No | donttellmeimcute |
 | M17 and D-STAR | Yes, experimental | No | donttellmeimcute |
@@ -44,6 +44,6 @@ Much of what RadioFoundry does not have comes from
 - APRS, GPS and satellite passes
 - Hotspot, dual watch, zone scan and VFO
 
-Compared on 29 December 2026: Cyn25 v2.3 and RadioFoundry's standard DM-32UV build at commit `fa29b51`. The list comes
+Compared on 29 December 2026: Cyn25 v2.3.1 and RadioFoundry's standard DM-32UV build at commit `fa29b51`. The list comes
 from the source code and manuals, not from tests on the air. RadioFoundry changes often, so check
 [its page](https://github.com/RadioFoundry/RadioFoundry) for news.

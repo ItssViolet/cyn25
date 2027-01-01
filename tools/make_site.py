@@ -192,12 +192,12 @@ Based on donttellmeimcute, a fork of RadioFoundry.</p>
 {drone('home').replace('<div class="visor">', '<div class="home-face"><div class="visor">').replace('<p class', '</div><p class')}
 </section>
 <section class="wrap section">
-<img src="static/img/home-screens.png" alt="The Operator, Instrument and Daylight home screens" width="1144" height="512">
+<img src="static/img/cyndrone.png" alt="The startup screen, and the Cyndrone home screen in the Standard, White/yellow and Light themes" width="1520" height="539">
 <h2>What it adds</h2>
 <ul>
 <li><b><a href="spectrum/index.html">Spectrum</a>:</b> bars and a waterfall for airband, CB, 2 m, marine, 70 cm, PMR446, MURS, FRS/GMRS or your own range.</li>
 <li><b>Scan:</b> about 100 frequencies a second in the VFO, and you can turn it around with the knob.</li>
-<li><b>Home screens:</b> Operator, Instrument and Daylight, with every FM detail and the MDC1200 ID.</li>
+<li><b>Home screens:</b> Cyndrone in five color themes, Operator, Instrument and Daylight, with every FM detail and the MDC1200 ID.</li>
 <li><b>Call alert:</b> rings until you answer, with six ringtones and a silent setting.</li>
 </ul>
 <p><a href="compare/index.html">Compare Cyn25 with RadioFoundry</a></p>

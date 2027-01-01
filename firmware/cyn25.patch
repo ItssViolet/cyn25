@@ -267,9 +267,22 @@ index 4ea9be6..d089278 100644
  #ifndef CONFIG_RSSI_GRAPH
  #define CONFIG_RSSI_GRAPH		0
  #endif
+diff --git a/core/debuglink/debuglink_view_radio.c b/core/debuglink/debuglink_view_radio.c
+index 1341f87..7359704 100644
+--- a/core/debuglink/debuglink_view_radio.c
++++ b/core/debuglink/debuglink_view_radio.c
+@@ -677,7 +677,7 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
+ 		uint16_t v = (uint16_t)(a[1] | (a[2] << 8));
+ #if CONFIG_UI_COLOR
+ 		if (a[0] == 39) {	// portable display theme
+-			if (v > SETTINGS_THEME_NIGHT_GREEN) return DL_ST_BAD_ARG;
++			if (v > SETTINGS_THEME_GRAY_YELLOW) return DL_ST_BAD_ARG;
+ 			settings_t *st = settings_begin();
+ 			ui_event_t ev = { .kind = UI_EV_APPLY_THEME };
+ 			bool queued = ui_notify(&ev);
 diff --git a/core/fork.h b/core/fork.h
 new file mode 100644
-index 0000000..8720400
+index 0000000..aec826a
 --- /dev/null
 +++ b/core/fork.h
 @@ -0,0 +1,17 @@
@@ -285,7 +298,7 @@ index 0000000..8720400
 +#define FORK_NAME_A	"Cyn"	// the boot screen draws the two halves in two colors
 +#define FORK_NAME_B	"25"
 +#define FORK_NAME	FORK_NAME_A FORK_NAME_B
-+#define FORK_VERSION	"v2.3"
++#define FORK_VERSION	"v2.3.1"
 +#define FORK_DISCORD	"its_violet"
 +#define FORK_GITHUB	"github.com/ItssViolet"
 +
@@ -1649,7 +1662,7 @@ index d1845c6..b05e762 100644
  // Leave this stop out until the scan ends. False if it was already left out or the list is full
  bool scan_nuisance_pos(scan_t *s, uint16_t pos);
 diff --git a/core/settings/settings.c b/core/settings/settings.c
-index a60d0a4..5bc22e1 100644
+index a60d0a4..a877c6d 100644
 --- a/core/settings/settings.c
 +++ b/core/settings/settings.c
 @@ -29,7 +29,7 @@ _Static_assert(SETTINGS_PAGES <= SETTINGS_PAGES_MAX, "settings_t outgrew its pag
@@ -1661,8 +1674,34 @@ index a60d0a4..5bc22e1 100644
  
  static settings_t live;			// under the quick lock
  static settings_t saved;		// what the newest record holds (or the defaults)
+@@ -69,6 +69,8 @@ void settings_defaults(settings_t *s)
+ 	s->vfo2_ts = 1;
+ 	s->satellite_index = SETTINGS_UNSET8;
+ 	s->power_levels = board.power_count;
++	s->classic_style = SETTINGS_STYLE_CYNDRONE;
++	s->home_flags |= SETTINGS_HOME_CYN_OFFERED;
+ }
+ 
+ // Power levels stored against another level count (an older record, or a board whose levels changed) may name a
+@@ -269,7 +271,15 @@ settings_load_t settings_init(void)
+ 		changed_ms = 0; // the settings task can save this from boot
+ 	}
+ #endif
+-	dirty = live.cp_flags != saved.cp_flags;
++	// Settings kept from another firmware or an older version: the new default style replaces the old one once
++	if ((live.home_flags & SETTINGS_HOME_CYN_OFFERED) == 0) {
++		live.home_flags |= SETTINGS_HOME_CYN_OFFERED;
++		if (live.classic_style == 0 && settings_theme(&live) == 0) {
++			live.classic_style = SETTINGS_STYLE_CYNDRONE;
++		}
++		changed_ms = 0;
++	}
++	dirty = live.cp_flags != saved.cp_flags || live.home_flags != saved.home_flags;	// the style changes only with its mark
+ 	return (settings_load_t)stats.load;
+ }
+ 
 diff --git a/core/settings/settings.h b/core/settings/settings.h
-index 6f9c2d5..3207246 100644
+index 6f9c2d5..ef39ac4 100644
 --- a/core/settings/settings.h
 +++ b/core/settings/settings.h
 @@ -280,7 +280,12 @@ typedef struct {
@@ -1679,6 +1718,49 @@ index 6f9c2d5..3207246 100644
  } settings_t;
  
  // Pages: settings_t is stored as records of SETTINGS_PAGE_BYTES each (settings-store.md 2.1). Only the pages its size
+@@ -291,8 +296,14 @@ typedef struct {
+ #define SETTINGS_HOME_NO_SCAN_NUMBER	0x04u
+ #define SETTINGS_HOME_ORANGE_THEME	0x08u	// fifth theme; the original theme byte also holds crash-contact bits
+ #define SETTINGS_HOME_GREEN_THEME	0x10u
++#define SETTINGS_HOME_WHITE_THEME	0x20u
++#define SETTINGS_HOME_GRAY_THEME	0x80u
++#define SETTINGS_HOME_CYN_OFFERED	0x40u	// Cyn25's first start already replaced the old default style
+ #define SETTINGS_THEME_BLACK_ORANGE	4u
+ #define SETTINGS_THEME_NIGHT_GREEN	5u
++#define SETTINGS_THEME_WHITE_YELLOW	6u
++#define SETTINGS_THEME_GRAY_YELLOW	7u
++#define SETTINGS_STYLE_CYNDRONE		8u	// UI_STYLE_CYNDRONE, the first start's style (classic_style)
+ #define SETTINGS_PAGE_BYTES	236u
+ #define SETTINGS_PAGES_MAX	16u
+ #define SETTINGS_PAGES		((sizeof(settings_t) + SETTINGS_PAGE_BYTES - 1u) / SETTINGS_PAGE_BYTES)
+@@ -377,17 +388,26 @@ static inline void settings_set_aprs_cp_ssid(settings_t *s, uint8_t ssid_plus_1)
+ #define SETTINGS_HOME_LABEL_FIRST	0x80u
+ static inline uint8_t settings_theme(const settings_t *s)
+ {
++	if (s->home_flags & SETTINGS_HOME_WHITE_THEME)
++		return SETTINGS_THEME_WHITE_YELLOW;
++	if (s->home_flags & SETTINGS_HOME_GRAY_THEME)
++		return SETTINGS_THEME_GRAY_YELLOW;
+ 	if (s->home_flags & SETTINGS_HOME_GREEN_THEME)
+ 		return SETTINGS_THEME_NIGHT_GREEN;
+ 	return s->home_flags & SETTINGS_HOME_ORANGE_THEME ? SETTINGS_THEME_BLACK_ORANGE : s->theme & SETTINGS_SMALL_MASK;
+ }
+ static inline void settings_set_theme(settings_t *s, uint8_t theme)
+ {
+-	s->home_flags &= (uint8_t)~(SETTINGS_HOME_ORANGE_THEME | SETTINGS_HOME_GREEN_THEME);
++	s->home_flags &= (uint8_t)~(SETTINGS_HOME_ORANGE_THEME | SETTINGS_HOME_GREEN_THEME |
++				    SETTINGS_HOME_WHITE_THEME | SETTINGS_HOME_GRAY_THEME);
+ 	if (theme == SETTINGS_THEME_BLACK_ORANGE)
+ 		s->home_flags |= SETTINGS_HOME_ORANGE_THEME;
+ 	else if (theme == SETTINGS_THEME_NIGHT_GREEN)
+ 		s->home_flags |= SETTINGS_HOME_GREEN_THEME;
++	else if (theme == SETTINGS_THEME_WHITE_YELLOW)
++		s->home_flags |= SETTINGS_HOME_WHITE_THEME;
++	else if (theme == SETTINGS_THEME_GRAY_YELLOW)
++		s->home_flags |= SETTINGS_HOME_GRAY_THEME;
+ 	// Older firmware sees Dark for the extended themes. Preserve the crash contact's upper bits.
+ 	s->theme = (uint8_t)((s->theme & ~SETTINGS_SMALL_MASK) | (theme <= SETTINGS_SMALL_MASK ? theme : 0));
+ }
 diff --git a/core/stubentry/stub_entry.c b/core/stubentry/stub_entry.c
 index ea8aeaf..f35f95e 100644
 --- a/core/stubentry/stub_entry.c
@@ -1707,23 +1789,23 @@ index ea8aeaf..f35f95e 100644
  	// monitor has the radio, so the splash would otherwise sit on a dark panel
 diff --git a/core/ui/boot_photo.inc b/core/ui/boot_photo.inc
 new file mode 100644
-index 0000000..c46e021
+index 0000000..ea9c282
 --- /dev/null
 +++ b/core/ui/boot_photo.inc
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,177 @@
 +// Generated by tools/gen_boot_photo.py; do not edit
 +static const color_t boot_photo_palette[16] = {
-+	RGB565(249, 200, 100),
-+	RGB565(246, 174, 32),
-+	RGB565(168, 159, 142),
-+	RGB565(152, 152, 152),
-+	RGB565(150, 150, 150),
-+	RGB565(149, 149, 149),
-+	RGB565(122, 117, 108),
-+	RGB565(35, 32, 27),
-+	RGB565(3, 3, 2),
-+	RGB565(1, 1, 1),
-+	RGB565(1, 0, 0),
++	RGB565(255, 210, 26),
++	RGB565(254, 209, 25),
++	RGB565(251, 206, 25),
++	RGB565(223, 183, 22),
++	RGB565(82, 67, 8),
++	RGB565(40, 33, 4),
++	RGB565(32, 26, 3),
++	RGB565(25, 20, 2),
++	RGB565(16, 13, 1),
++	RGB565(0, 0, 0),
++	RGB565(0, 0, 0),
 +	RGB565(0, 0, 0),
 +	RGB565(0, 0, 0),
 +	RGB565(0, 0, 0),
@@ -1731,54 +1813,162 @@ index 0000000..c46e021
 +	RGB565(0, 0, 0),
 +};
 +static const uint8_t boot_photo[] = {
-+	0x00, 0xbb, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00,
-+	0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xde, 0x00,
-+	0x03, 0xb9, 0x88, 0x88, 0x88, 0xd9, 0x5f, 0x00, 0x9b, 0xdc, 0xbe, 0x05, 0xb8, 0x76, 0x66, 0x67, 0xba, 0xab, 0xd6, 0x5f,
-+	0x05, 0x99, 0x81, 0x11, 0x11, 0x11, 0x69, 0xd7, 0xc4, 0x01, 0x8b, 0x71, 0x80, 0x5f, 0x01, 0x17, 0xb8, 0xd7, 0x5f, 0x00,
-+	0x61, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff,
-+	0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff,
-+	0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xa6, 0x5f, 0x03, 0xb8, 0x88, 0x88, 0x89, 0xd9, 0x5f, 0x00, 0x9b, 0x84, 0x03, 0xd4, 0x5f,
-+	0x05, 0xb9, 0xb7, 0x66, 0x66, 0x67, 0xb9, 0xd7, 0x5f, 0x06, 0x8b, 0x73, 0x33, 0x33, 0x35, 0x79, 0x8b, 0xd5, 0x5f, 0x06,
-+	0xb9, 0xb8, 0x53, 0x55, 0x55, 0x53, 0x6b, 0xd9, 0x5f, 0x04, 0x54, 0x44, 0x53, 0x6b, 0x9b, 0xff, 0x5f, 0xff, 0x5f, 0xff,
-+	0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xb1,
-+	0x5f, 0x02, 0xb9, 0x99, 0x99, 0xd9, 0x5f, 0x00, 0xb9, 0x80, 0x4c, 0x86, 0x4f, 0xd1, 0xbf, 0x02, 0xb8, 0x88, 0x88, 0xd8,
-+	0xbf, 0x05, 0xb9, 0xb8, 0x65, 0x55, 0x55, 0x69, 0x85, 0x50, 0xd0, 0x5f, 0x04, 0x86, 0x34, 0x33, 0x33, 0x36, 0x80, 0xc6,
-+	0xd4, 0x5f, 0x06, 0x9b, 0x85, 0x35, 0x55, 0x55, 0x36, 0xb9, 0xd9, 0x5f, 0x01, 0x44, 0x45, 0xff, 0x5f, 0xff, 0x5f, 0xe8,
-+	0x5f, 0x01, 0x99, 0x99, 0x80, 0x40, 0xd7, 0x5f, 0x00, 0x99, 0x80, 0x47, 0xda, 0xbf, 0x02, 0x88, 0x88, 0x8b, 0xd8, 0x5f,
-+	0x05, 0x9b, 0x86, 0x55, 0x55, 0x56, 0x99, 0xd7, 0x5f, 0x06, 0x98, 0x63, 0x43, 0x33, 0x33, 0x6b, 0x8b, 0xd5, 0x5f, 0x80,
-+	0x42, 0x01, 0x55, 0x55, 0x80, 0x42, 0xd8, 0x5f, 0x82, 0x42, 0xff, 0x5f, 0xd9, 0x5f, 0x03, 0xb9, 0x88, 0x88, 0x88, 0xd9,
-+	0x5f, 0xb7, 0xc1, 0xa2, 0x5f, 0x04, 0xb9, 0xb8, 0x76, 0x66, 0x67, 0xd8, 0x5f, 0x05, 0x99, 0x86, 0x33, 0x33, 0x33, 0x69,
-+	0xb2, 0xc4, 0xa2, 0x5f, 0x06, 0x8b, 0x73, 0x55, 0x55, 0x55, 0x37, 0xb8, 0xd7, 0x5f, 0x03, 0x63, 0x54, 0x44, 0x45, 0xff,
-+	0x5f, 0x86, 0x53, 0x01, 0x99, 0x99, 0xd9, 0x5f, 0x03, 0xb9, 0x9b, 0xbb, 0xbb, 0x80, 0x02, 0xd7, 0xbf, 0x02, 0xb8, 0x88,
-+	0x88, 0xd8, 0xbf, 0x05, 0xb9, 0xb8, 0x65, 0x55, 0x55, 0x69, 0x85, 0xc0, 0xb2, 0x5f, 0x03, 0x98, 0x88, 0x88, 0x8b, 0x97,
-+	0x5f, 0x04, 0x86, 0x34, 0x33, 0x33, 0x36, 0x85, 0x2c, 0xb1, 0x5f, 0x85, 0x1e, 0x93, 0x00, 0x80, 0x42, 0x01, 0x55, 0x55,
-+	0x8f, 0x42, 0x8c, 0x5f, 0x02, 0xb9, 0x99, 0x99, 0x96, 0x5f, 0x04, 0x9b, 0x87, 0x66, 0x66, 0x7b, 0x99, 0x5f, 0x91, 0xa2,
-+	0x8c, 0x5f, 0x80, 0xff, 0x00, 0xb9, 0x94, 0x5f, 0x05, 0xb9, 0x98, 0x63, 0x33, 0x33, 0x36, 0x80, 0x7e, 0xb8, 0x5f, 0x05,
-+	0xb9, 0xb8, 0x88, 0x88, 0xbb, 0x9b, 0x93, 0x5f, 0x06, 0xb8, 0xb7, 0x35, 0x55, 0x55, 0x53, 0x7b, 0x80, 0x81, 0xb7, 0x5f,
-+	0x05, 0x9b, 0x75, 0x55, 0x55, 0x67, 0xb9, 0x94, 0x5f, 0x03, 0xb6, 0x35, 0x44, 0x44, 0xbb, 0x5f, 0x07, 0xb8, 0xb7, 0x33,
-+	0x33, 0x33, 0x35, 0x89, 0x99, 0xba, 0x5f, 0x02, 0xb9, 0x99, 0x99, 0x96, 0x5f, 0x06, 0xb6, 0x35, 0x45, 0x54, 0x53, 0x7b,
-+	0x89, 0xba, 0x5f, 0x80, 0x20, 0x00, 0xb9, 0x97, 0x5f, 0x81, 0x42, 0xba, 0x5f, 0x05, 0xb9, 0xb8, 0x88, 0x88, 0xbb, 0x9b,
-+	0xd7, 0x5f, 0x05, 0x9b, 0x75, 0x55, 0x55, 0x67, 0xb9, 0xab, 0x5f, 0x03, 0x88, 0x88, 0x88, 0x9b, 0xa4, 0x5f, 0x07, 0xb8,
-+	0xb7, 0x33, 0x33, 0x33, 0x35, 0x89, 0x99, 0xa9, 0x5f, 0x00, 0xb9, 0x80, 0x3e, 0x00, 0xb9, 0x98, 0x5f, 0x02, 0x99, 0x99,
-+	0x9b, 0x87, 0x5f, 0x03, 0xb6, 0x35, 0x45, 0x54, 0x88, 0x42, 0xa1, 0x5f, 0x05, 0x9b, 0x76, 0x66, 0x66, 0x7b, 0x9b, 0x96,
-+	0x5f, 0x80, 0xe0, 0x01, 0xbb, 0x9b, 0x88, 0x5f, 0x8a, 0x42, 0xa0, 0x5f, 0x82, 0xf2, 0x01, 0x57, 0x98, 0x96, 0x5f, 0x04,
-+	0x9b, 0x88, 0x88, 0x8b, 0xb9, 0xb8, 0x5f, 0x80, 0x1c, 0x03, 0x55, 0x55, 0x36, 0xb8, 0x95, 0x5f, 0x06, 0xb9, 0xb7, 0x55,
-+	0x55, 0x56, 0x7b, 0x9b, 0xba, 0x5f, 0x88, 0x1c, 0x8e, 0x5f, 0x01, 0x8b, 0x73, 0x80, 0xde, 0x01, 0x58, 0x99, 0xd7, 0x5f,
-+	0x02, 0x63, 0x54, 0x55, 0x8e, 0x25, 0xcb, 0x5f, 0x8f, 0x25, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f,
-+	0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xb2, 0x5f, 0x02, 0x55, 0x55, 0x55,
-+	0x82, 0x25, 0x01, 0x55, 0x55, 0x82, 0x25, 0x01, 0x55, 0x55, 0x82, 0x42, 0x80, 0x06, 0x89, 0x5f, 0x91, 0x1c, 0x91, 0x39,
-+	0x8e, 0x5f, 0x08, 0x99, 0x75, 0x33, 0x33, 0x33, 0x68, 0x99, 0xb8, 0x96, 0x80, 0x06, 0x0b, 0x37, 0xb8, 0xb9, 0x97, 0x53,
-+	0x33, 0x33, 0x36, 0x89, 0x9b, 0x89, 0x63, 0x80, 0x0e, 0x03, 0x7b, 0x8b, 0x99, 0x71, 0x80, 0x5f, 0x00, 0x18, 0x95, 0x1c,
-+	0x92, 0x39, 0x8d, 0x5f, 0x08, 0xb9, 0xb7, 0x66, 0x66, 0x66, 0x8b, 0x9b, 0xbb, 0x9b, 0x80, 0x06, 0x00, 0x7b, 0x80, 0x06,
-+	0x0a, 0x76, 0x66, 0x66, 0x68, 0xb9, 0xbb, 0xb9, 0xb6, 0x66, 0x66, 0x67, 0x80, 0x06, 0x03, 0xb7, 0x11, 0x11, 0x16, 0x97,
-+	0x1c, 0x91, 0x39, 0x8e, 0x00, 0x88, 0x71, 0x80, 0x1d, 0x89, 0x20, 0x80, 0x19, 0x81, 0x1c, 0x00, 0xba, 0x99, 0x1c, 0x93,
-+	0x39, 0x8a, 0xc0, 0x02, 0x89, 0x99, 0x98, 0x81, 0x29, 0x80, 0x06, 0x00, 0x8b, 0x80, 0x06, 0x03, 0x98, 0x99, 0x99, 0x89,
-+	0x80, 0x06, 0x03, 0xb8, 0x99, 0x99, 0x88, 0xb3, 0x1c, 0xff, 0x00, 0xc9, 0x00, 0x01, 0xb9, 0x99, 0xcc, 0x00, 0x00, 0x9b,
-+	0xeb, 0xbf, 0x01, 0x98, 0x88, 0xcd, 0x00, 0x8a, 0x5e, 0x02, 0x9b, 0x82, 0x22, 0xcc, 0x00, 0x01, 0x27, 0xb8, 0x8a, 0x5f,
-+	0x01, 0x70, 0x00, 0xcc, 0x00, 0x00, 0x07, 0x8a, 0x5f, 0x02, 0xbb, 0x87, 0x77, 0xcc, 0x00, 0x01, 0x78, 0xb9, 0x8a, 0x5f,
-+	0xdd, 0x00, 0x01, 0xb8, 0x88, 0xcc, 0x00, 0x00, 0x89, 0xea, 0xbe, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff,
-+	0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff,
-+	0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xeb, 0x00,
++	0x00, 0x99, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00,
++	0xff, 0x00, 0xff, 0x00, 0xb0, 0x00, 0x00, 0x88, 0x88, 0x00, 0xdb, 0x5d, 0xd0, 0x61, 0x8d, 0x5e, 0xcc, 0x60, 0x8f, 0x5e,
++	0xca, 0x60, 0x82, 0x4f, 0x01, 0x86, 0x66, 0x86, 0x00, 0x00, 0x68, 0xcb, 0x60, 0x82, 0x4d, 0x87, 0x5d, 0x81, 0x00, 0xc9,
++	0x60, 0x00, 0x98, 0x80, 0x4a, 0x02, 0x42, 0x11, 0x00, 0x8a, 0x00, 0x01, 0x11, 0x24, 0x80, 0x14, 0x00, 0x89, 0xc6, 0x5e,
++	0x01, 0x84, 0x01, 0x8b, 0x5e, 0x03, 0x00, 0x00, 0x10, 0x48, 0xc5, 0x60, 0x80, 0x47, 0x02, 0x88, 0x63, 0x12, 0x8d, 0x5f,
++	0x01, 0x21, 0x36, 0x81, 0x17, 0xc4, 0x5e, 0x01, 0x66, 0x62, 0x8f, 0xbf, 0x01, 0x26, 0x66, 0xc2, 0x60, 0x82, 0x5e, 0x93,
++	0x5f, 0xc1, 0x60, 0x81, 0x42, 0x00, 0x86, 0x95, 0x5f, 0x00, 0x68, 0xbe, 0x60, 0x84, 0x5e, 0x01, 0x66, 0x52, 0x8f, 0x5f,
++	0x00, 0x25, 0x80, 0x16, 0xbd, 0x60, 0x84, 0x5e, 0x02, 0x65, 0x43, 0x31, 0x8d, 0x5e, 0x04, 0x00, 0x00, 0x13, 0x34, 0x56,
++	0xbd, 0x60, 0x00, 0x98, 0x83, 0x5e, 0x01, 0x54, 0x32, 0x8f, 0x5d, 0x81, 0x00, 0x01, 0x23, 0x45, 0x83, 0x60, 0x00, 0x89,
++	0xbb, 0x5e, 0x04, 0x43, 0x20, 0x00, 0x22, 0x10, 0x8f, 0x5d, 0x04, 0x01, 0x22, 0x00, 0x02, 0x34, 0xb9, 0x60, 0x81, 0x5e,
++	0x06, 0x88, 0x66, 0x65, 0x43, 0x00, 0x02, 0x21, 0x93, 0xbf, 0x05, 0x12, 0x20, 0x00, 0x34, 0x56, 0x66, 0x81, 0x25, 0xb2,
++	0x60, 0x83, 0x5e, 0x00, 0x32, 0x92, 0xbc, 0x86, 0xc2, 0x00, 0x23, 0x83, 0x60, 0xb6, 0x5e, 0x01, 0x30, 0x00, 0x94, 0xbc,
++	0x84, 0xc2, 0x01, 0x00, 0x03, 0xb4, 0x60, 0x00, 0x98, 0x83, 0x5e, 0x00, 0x01, 0x9a, 0x5e, 0x80, 0x60, 0x00, 0x10, 0x83,
++	0x60, 0x00, 0x89, 0xb0, 0x5e, 0x04, 0x86, 0x66, 0x42, 0x01, 0x20, 0x9b, 0x5e, 0x06, 0x00, 0x00, 0x02, 0x10, 0x24, 0x66,
++	0x68, 0xaf, 0x60, 0x82, 0x5e, 0x01, 0x43, 0x00, 0x9e, 0x5e, 0x80, 0x60, 0x01, 0x00, 0x34, 0x82, 0x60, 0xae, 0xbe, 0x03,
++	0x66, 0x53, 0x00, 0x21, 0x9f, 0x5e, 0x05, 0x00, 0x00, 0x12, 0x00, 0x35, 0x66, 0xad, 0xc0, 0x81, 0x5e, 0x01, 0x64, 0x20,
++	0xa2, 0x5e, 0x80, 0x60, 0x01, 0x02, 0x46, 0x81, 0x60, 0xab, 0x5e, 0x03, 0x86, 0x66, 0x30, 0x02, 0xa3, 0x5e, 0x05, 0x00,
++	0x00, 0x20, 0x03, 0x66, 0x68, 0xa9, 0x60, 0x00, 0x98, 0x81, 0xbe, 0x02, 0x43, 0x02, 0x10, 0xa5, 0x5f, 0x02, 0x01, 0x20,
++	0x34, 0x81, 0xc0, 0x00, 0x89, 0xa8, 0xbe, 0x03, 0x66, 0x64, 0x00, 0x20, 0xa5, 0x5e, 0x04, 0x00, 0x00, 0x02, 0x00, 0x46,
++	0x81, 0x60, 0xa7, 0xbe, 0x03, 0x86, 0x66, 0x30, 0x21, 0xa7, 0x5e, 0x05, 0x00, 0x00, 0x12, 0x03, 0x66, 0x68, 0xa6, 0xc0,
++	0x81, 0xbe, 0x01, 0x53, 0x02, 0xa9, 0x5e, 0x03, 0x00, 0x00, 0x20, 0x35, 0xa6, 0xc0, 0x81, 0xbe, 0x02, 0x65, 0x30, 0x20,
++	0xab, 0x5f, 0x02, 0x02, 0x03, 0x56, 0xa5, 0xc0, 0x81, 0xbe, 0x00, 0x42, 0xac, 0xbe, 0x80, 0xc0, 0x00, 0x24, 0xa4, 0xc0,
++	0x81, 0xbe, 0x01, 0x64, 0x20, 0xac, 0xbe, 0x80, 0xc0, 0x01, 0x02, 0x46, 0xa3, 0xc0, 0x82, 0xbe, 0x00, 0x11, 0xad, 0x5e,
++	0x02, 0x00, 0x00, 0x11, 0xa4, 0xc0, 0x81, 0xbe, 0x01, 0x21, 0x10, 0xaf, 0x5f, 0x01, 0x01, 0x12, 0x81, 0xc0, 0x9e, 0x5e,
++	0x00, 0x98, 0xb4, 0xbe, 0x84, 0xc0, 0x00, 0x89, 0xa0, 0xbe, 0x01, 0x65, 0x20, 0xb0, 0xbe, 0x80, 0xc0, 0x01, 0x02, 0x56,
++	0x9f, 0xc0, 0x80, 0xbe, 0x02, 0x86, 0x63, 0x02, 0xb1, 0x5e, 0x03, 0x00, 0x00, 0x20, 0x36, 0x80, 0x5f, 0x9c, 0xc0, 0x80,
++	0x5f, 0x02, 0x66, 0x30, 0x20, 0xb3, 0x5f, 0x02, 0x02, 0x03, 0x66, 0x9e, 0x5f, 0x80, 0xbe, 0x00, 0x64, 0xb4, 0xbe, 0x80,
++	0xc0, 0x00, 0x46, 0x80, 0xc0, 0x9e, 0xbe, 0x00, 0x40, 0xb4, 0xbe, 0x80, 0xc0, 0x00, 0x04, 0x9d, 0xc0, 0x80, 0xbe, 0x02,
++	0x65, 0x22, 0x10, 0xb5, 0x5f, 0x02, 0x01, 0x22, 0x56, 0x9c, 0xc0, 0x80, 0x5f, 0x01, 0x63, 0x02, 0xb5, 0x5e, 0x03, 0x00,
++	0x00, 0x20, 0x36, 0x9b, 0x5f, 0x05, 0x98, 0x88, 0x88, 0x66, 0x40, 0x20, 0xb7, 0x5f, 0x05, 0x02, 0x04, 0x66, 0x88, 0x88,
++	0x89, 0x99, 0x5f, 0x01, 0x86, 0x64, 0xb8, 0xbe, 0x80, 0xc0, 0x01, 0x46, 0x68, 0x99, 0x5f, 0x04, 0x88, 0x88, 0x86, 0x63,
++	0x11, 0xb9, 0x5f, 0x04, 0x11, 0x36, 0x68, 0x88, 0x88, 0x98, 0xbe, 0x03, 0x88, 0x66, 0x40, 0x20, 0xb9, 0x5f, 0x03, 0x02,
++	0x04, 0x66, 0x88, 0x97, 0xc0, 0x80, 0x5f, 0x02, 0x65, 0x22, 0x10, 0xb9, 0x5f, 0x02, 0x01, 0x22, 0x56, 0x98, 0x5f, 0x04,
++	0x88, 0x88, 0x86, 0x63, 0x02, 0xb9, 0x5e, 0x06, 0x00, 0x00, 0x20, 0x36, 0x68, 0x88, 0x88, 0x97, 0x5f, 0x02, 0x66, 0x40,
++	0x20, 0xbb, 0x5f, 0x02, 0x02, 0x04, 0x66, 0x96, 0x5f, 0x00, 0x98, 0x80, 0x5f, 0x00, 0x30, 0xbd, 0x5f, 0x00, 0x03, 0x80,
++	0x5f, 0x00, 0x89, 0x95, 0xbe, 0x02, 0x86, 0x64, 0x02, 0xbb, 0x5e, 0x04, 0x00, 0x00, 0x20, 0x46, 0x68, 0x94, 0xc0, 0x81,
++	0xbe, 0x01, 0x63, 0x12, 0xbd, 0x5f, 0x01, 0x21, 0x36, 0x95, 0xc0, 0x00, 0x88, 0x80, 0x5f, 0x01, 0x40, 0x20, 0xbd, 0x5f,
++	0x01, 0x02, 0x04, 0x80, 0x5f, 0x91, 0xc0, 0x80, 0xbe, 0x02, 0x86, 0x66, 0x31, 0xbf, 0x5f, 0x02, 0x13, 0x66, 0x68, 0x92,
++	0xc0, 0x81, 0xbe, 0x01, 0x65, 0x11, 0xbd, 0x5e, 0x03, 0x00, 0x00, 0x11, 0x56, 0x92, 0xc0, 0x80, 0x13, 0x03, 0x86, 0x66,
++	0x63, 0x02, 0xbf, 0x5f, 0x01, 0x20, 0x36, 0x81, 0xc0, 0x8d, 0x60, 0x80, 0x11, 0x04, 0x88, 0x66, 0x66, 0x62, 0x01, 0xbf,
++	0x5f, 0x02, 0x10, 0x26, 0x66, 0x81, 0xc0, 0x8b, 0x60, 0x81, 0x10, 0x04, 0x86, 0x66, 0x66, 0x40, 0x20, 0xbf, 0x5f, 0x02,
++	0x02, 0x04, 0x66, 0x82, 0xc0, 0x89, 0x60, 0x00, 0x98, 0x83, 0x5e, 0x01, 0x65, 0x30, 0xc1, 0x5f, 0x01, 0x03, 0x56, 0x83,
++	0x60, 0x00, 0x89, 0x8a, 0x5e, 0x05, 0x88, 0x66, 0x66, 0x66, 0x55, 0x11, 0xbf, 0x5e, 0x03, 0x00, 0x00, 0x11, 0x55, 0x80,
++	0x4a, 0x81, 0x51, 0x86, 0x60, 0x84, 0x5e, 0x02, 0x65, 0x54, 0x02, 0xc1, 0x5f, 0x01, 0x20, 0x45, 0x80, 0xc0, 0x82, 0x60,
++	0x88, 0xbe, 0x81, 0x5e, 0x01, 0x55, 0x53, 0xc3, 0x5f, 0x01, 0x35, 0x55, 0x84, 0x60, 0x84, 0xc0, 0x03, 0x88, 0x88, 0x54,
++	0x33, 0x81, 0x00, 0x01, 0x35, 0x52, 0xc1, 0x5e, 0x03, 0x00, 0x00, 0x25, 0x53, 0x82, 0x4e, 0x00, 0x45, 0x84, 0xc0, 0x03,
++	0x98, 0x88, 0x84, 0x20, 0x82, 0x17, 0x02, 0x02, 0x30, 0x10, 0xc1, 0x5e, 0x01, 0x01, 0x03, 0x84, 0x4e, 0x00, 0x48, 0x83,
++	0xc0, 0x04, 0x88, 0x88, 0x62, 0x02, 0x11, 0x81, 0x00, 0x83, 0x16, 0xc0, 0x00, 0x84, 0x4e, 0x00, 0x26, 0x83, 0xc0, 0x02,
++	0x88, 0x88, 0x30, 0x83, 0x59, 0x00, 0x01, 0xc4, 0x60, 0x01, 0x02, 0x10, 0x83, 0x06, 0x00, 0x03, 0x82, 0x5f, 0x03, 0x98,
++	0x88, 0x88, 0x31, 0x83, 0x10, 0xcc, 0x00, 0x04, 0x01, 0x13, 0x88, 0x88, 0x89, 0x82, 0x5f, 0xd1, 0x5d, 0x81, 0x00, 0x82,
++	0x5f, 0x00, 0x88, 0xd9, 0x5f, 0x00, 0x88, 0x81, 0x5f, 0x00, 0x86, 0xd5, 0x5f, 0x00, 0x68, 0xff, 0x5f, 0xbe, 0x5f, 0x03,
++	0x98, 0x88, 0x88, 0x66, 0xd5, 0x5f, 0x03, 0x66, 0x88, 0x88, 0x89, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff,
++	0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xff, 0x5f, 0xac, 0x5f, 0x00, 0x86, 0xd5, 0x5f, 0x00, 0x68, 0x80,
++	0x5f, 0x00, 0x99, 0xdb, 0x5f, 0x00, 0x99, 0xe1, 0x5f, 0x00, 0x10, 0xd3, 0x5e, 0x00, 0x01, 0x82, 0x5f, 0x02, 0x98, 0x88,
++	0x88, 0xd5, 0xbf, 0x02, 0x88, 0x88, 0x89, 0x82, 0x5f, 0x00, 0x31, 0xd2, 0xc0, 0x01, 0x01, 0x13, 0x82, 0x5f, 0x04, 0x99,
++	0x88, 0x88, 0x30, 0x20, 0xd1, 0x5f, 0x03, 0x02, 0x03, 0x88, 0x88, 0x80, 0x5e, 0x80, 0x5f, 0x02, 0x52, 0x12, 0x11, 0x81,
++	0x00, 0x84, 0x76, 0x82, 0x0b, 0x88, 0x00, 0x85, 0x8e, 0x89, 0x13, 0x85, 0xf0, 0x8d, 0x2b, 0x84, 0x17, 0x82, 0x0b, 0x01,
++	0x21, 0x25, 0x83, 0x5f, 0x02, 0x98, 0x88, 0x84, 0xd1, 0xbe, 0x04, 0x00, 0x00, 0x48, 0x88, 0x89, 0x81, 0x5f, 0x80, 0xc0,
++	0x02, 0x43, 0x32, 0x22, 0x80, 0x00, 0x83, 0x7c, 0x00, 0x02, 0x81, 0x0a, 0x89, 0x00, 0x84, 0x93, 0x8a, 0x17, 0x00, 0x20,
++	0x84, 0xd3, 0x8d, 0x2b, 0x83, 0x17, 0x82, 0x16, 0x01, 0x23, 0x34, 0x83, 0xbe, 0x81, 0x5f, 0x06, 0x88, 0x86, 0x66, 0x66,
++	0x55, 0x55, 0x30, 0x81, 0x49, 0x02, 0x02, 0x04, 0x55, 0x80, 0x00, 0x00, 0x66, 0x84, 0x00, 0x00, 0x65, 0x80, 0x0b, 0x00,
++	0x20, 0x82, 0x60, 0x01, 0x10, 0x25, 0x86, 0x16, 0x80, 0x08, 0x01, 0x52, 0x01, 0x82, 0x47, 0x00, 0x02, 0x80, 0x0a, 0x00,
++	0x56, 0x85, 0x2b, 0x81, 0x37, 0x00, 0x40, 0x81, 0x60, 0x01, 0x01, 0x03, 0x81, 0x29, 0x00, 0x68, 0x80, 0x56, 0x83, 0x5f,
++	0x00, 0x98, 0x80, 0x09, 0x81, 0x4a, 0x00, 0x30, 0x81, 0x1c, 0x82, 0x5f, 0x85, 0x32, 0x82, 0x60, 0x87, 0x5f, 0x87, 0x49,
++	0x87, 0x5f, 0x86, 0x5e, 0x82, 0x60, 0x82, 0x5f, 0x01, 0x02, 0x03, 0x81, 0x15, 0x80, 0x54, 0x00, 0x89, 0x83, 0x5f, 0x85,
++	0xc0, 0x83, 0x5f, 0x82, 0x7c, 0x89, 0x34, 0x86, 0x5f, 0x86, 0x4a, 0x00, 0x65, 0x88, 0x5f, 0x8b, 0x2b, 0x85, 0x42, 0x89,
++	0xbe, 0x86, 0xc0, 0x85, 0xdc, 0x81, 0x47, 0x81, 0x1e, 0x81, 0x14, 0x80, 0x4b, 0x86, 0x5f, 0x81, 0x42, 0x82, 0x13, 0x00,
++	0x66, 0x87, 0x5f, 0x81, 0x2b, 0x82, 0x2a, 0x80, 0xa0, 0x80, 0x2b, 0x00, 0x30, 0x81, 0x2b, 0x01, 0x02, 0x04, 0x8b, 0xbe,
++	0x82, 0x60, 0x80, 0x1f, 0x83, 0x5f, 0x82, 0x33, 0x83, 0x5e, 0x82, 0x4c, 0x86, 0x5f, 0x85, 0x16, 0x80, 0x29, 0x00, 0x65,
++	0x86, 0x5f, 0x85, 0x5e, 0x83, 0x16, 0x83, 0x2b, 0x01, 0x02, 0x04, 0x82, 0x29, 0x87, 0x5e, 0x01, 0x99, 0x99, 0x82, 0x4a,
++	0x00, 0x50, 0x83, 0x48, 0x88, 0x33, 0x82, 0xd6, 0x85, 0x5f, 0x86, 0x75, 0x80, 0x49, 0x85, 0x5f, 0x83, 0xa8, 0x87, 0x8b,
++	0x83, 0x16, 0x00, 0x05, 0x82, 0x15, 0x88, 0x5e, 0x83, 0xc0, 0x00, 0x62, 0x82, 0x1d, 0x01, 0x20, 0x45, 0x87, 0xbe, 0x81,
++	0x15, 0x88, 0x5f, 0x87, 0x49, 0x87, 0x5f, 0x89, 0x2a, 0x02, 0x66, 0x54, 0x02, 0x82, 0x2a, 0x00, 0x26, 0x8d, 0xbe, 0x81,
++	0xc0, 0x02, 0x86, 0x66, 0x63, 0x83, 0x5f, 0x00, 0x36, 0x83, 0x48, 0x82, 0x74, 0x81, 0x34, 0x84, 0x5f, 0x00, 0x26, 0x89,
++	0x5f, 0x83, 0x8a, 0x01, 0x01, 0x02, 0x83, 0x8a, 0x80, 0x4a, 0x83, 0x16, 0x00, 0x63, 0x83, 0x5f, 0x00, 0x36, 0x81, 0x15,
++	0x8a, 0x5e, 0x81, 0x4b, 0x87, 0x1d, 0x81, 0x48, 0x82, 0x7e, 0x82, 0x34, 0x86, 0x5f, 0x81, 0x4a, 0x82, 0x13, 0x85, 0xea,
++	0x81, 0x5f, 0x82, 0x13, 0x83, 0x8b, 0x80, 0x5f, 0x85, 0xa1, 0x8d, 0xbe, 0x82, 0xc0, 0x00, 0x64, 0x82, 0x5f, 0x01, 0x01,
++	0x04, 0x86, 0x34, 0x82, 0x75, 0x8a, 0x5f, 0x85, 0xea, 0x89, 0x5f, 0x83, 0x49, 0x82, 0x5f, 0x00, 0x40, 0x82, 0x2a, 0x01,
++	0x20, 0x46, 0x8e, 0xbe, 0x82, 0x35, 0x00, 0x65, 0x82, 0x34, 0x00, 0x02, 0x82, 0x5f, 0x84, 0x7e, 0x81, 0x4b, 0x86, 0x5f,
++	0x84, 0x15, 0x81, 0x74, 0x86, 0x5f, 0x86, 0x49, 0x82, 0x8a, 0x01, 0x40, 0x20, 0x82, 0x2a, 0x00, 0x56, 0x90, 0x5f, 0x81,
++	0x1f, 0x00, 0x30, 0x81, 0x49, 0x01, 0x01, 0x03, 0xb7, 0x5f, 0x85, 0x40, 0x86, 0x3f, 0x8c, 0x5f, 0x83, 0x7e, 0x00, 0x46,
++	0x87, 0x1f, 0x00, 0x98, 0x8b, 0x5f, 0x85, 0x74, 0x89, 0x5f, 0x86, 0x29, 0x02, 0x88, 0x66, 0x64, 0x82, 0x15, 0x00, 0x02,
++	0x92, 0x5f, 0x81, 0x35, 0x83, 0xde, 0x01, 0x20, 0x36, 0xb5, 0x5f, 0x01, 0x63, 0x02, 0x82, 0x5f, 0x00, 0x04, 0x86, 0x29,
++	0x8b, 0x5f, 0x01, 0x86, 0x62, 0x81, 0x1e, 0x01, 0x00, 0x11, 0x81, 0x49, 0xb2, 0x5f, 0x01, 0x62, 0x11, 0x82, 0x40, 0x01,
++	0x26, 0x68, 0x91, 0x5f, 0x80, 0x4a, 0x86, 0x7f, 0x8a, 0x35, 0x85, 0x5f, 0x86, 0x35, 0x81, 0x89, 0x85, 0x5f, 0x8a, 0x89,
++	0x85, 0xff, 0x86, 0x3e, 0x8b, 0x5f, 0x01, 0x88, 0x64, 0x82, 0x5f, 0x01, 0x01, 0x13, 0x80, 0x5f, 0x84, 0x4a, 0xa7, 0x5f,
++	0x80, 0x14, 0x01, 0x66, 0x31, 0x82, 0x29, 0x01, 0x20, 0x46, 0x86, 0x14, 0x8c, 0x5f, 0x00, 0x66, 0x82, 0x7f, 0x80, 0x20,
++	0x94, 0x5f, 0x87, 0xaa, 0x92, 0x5f, 0x83, 0x9e, 0x00, 0x00, 0x88, 0x14, 0x8a, 0x00, 0x80, 0x4a, 0x00, 0x31, 0x82, 0x60,
++	0x01, 0x11, 0x36, 0x86, 0x21, 0xa6, 0x5f, 0x81, 0x28, 0x01, 0x63, 0x11, 0x82, 0x5e, 0x00, 0x13, 0x80, 0x14, 0x90, 0x5e,
++	0x81, 0x81, 0x00, 0x40, 0x82, 0x4a, 0x01, 0x02, 0x04, 0x89, 0x96, 0x9d, 0x5f, 0x87, 0xe8, 0x00, 0x40, 0x82, 0x9d, 0x01,
++	0x01, 0x04, 0x86, 0xfd, 0x8b, 0x00, 0x80, 0x36, 0x83, 0x81, 0x02, 0x01, 0x13, 0x66, 0x86, 0x22, 0xa5, 0x5f, 0x80, 0x9c,
++	0x01, 0x66, 0x31, 0x82, 0x28, 0x01, 0x11, 0x36, 0x86, 0x28, 0x8d, 0x5f, 0x02, 0x88, 0x64, 0x02, 0x81, 0x21, 0x02, 0x00,
++	0x20, 0x36, 0x86, 0xc0, 0xa4, 0x5f, 0x81, 0xbe, 0x00, 0x63, 0x84, 0x3c, 0x00, 0x46, 0x86, 0xfc, 0x8e, 0x5f, 0x01, 0x66,
++	0x21, 0x82, 0x4b, 0x01, 0x02, 0x15, 0x80, 0x37, 0x83, 0x38, 0x80, 0x97, 0x85, 0x5f, 0x86, 0x36, 0x80, 0x28, 0x85, 0x5f,
++	0x85, 0xe7, 0x80, 0x2e, 0x02, 0x66, 0x51, 0x20, 0x82, 0x13, 0x00, 0x12, 0x86, 0x9b, 0x8d, 0x00, 0x80, 0x4b, 0x00, 0x40,
++	0x83, 0x23, 0x01, 0x03, 0x66, 0x80, 0x38, 0x81, 0x24, 0x80, 0x4a, 0x9d, 0x5f, 0x85, 0x26, 0x01, 0x66, 0x30, 0x83, 0x9b,
++	0x00, 0x04, 0x85, 0x73, 0x91, 0x5f, 0x01, 0x62, 0x11, 0x84, 0xe3, 0x84, 0xc0, 0x8b, 0x5f, 0x87, 0x28, 0x8c, 0x5f, 0x81,
++	0xbe, 0x01, 0x64, 0x02, 0x82, 0x3a, 0x01, 0x11, 0x26, 0x96, 0x5f, 0x80, 0x4c, 0x84, 0x24, 0x01, 0x12, 0x14, 0x81, 0x5f,
++	0x80, 0x39, 0xa3, 0x5f, 0x80, 0x25, 0x03, 0x88, 0x66, 0x41, 0x21, 0x84, 0x9a, 0x86, 0xe7, 0x90, 0x5f, 0x01, 0x66, 0x31,
++	0x82, 0x4c, 0x02, 0x01, 0x13, 0x66, 0x80, 0x39, 0x80, 0x4f, 0x81, 0x39, 0x84, 0x5f, 0x00, 0x27, 0x89, 0x5f, 0x00, 0x72,
++	0x84, 0x5f, 0x83, 0x85, 0x80, 0x05, 0x00, 0x86, 0x87, 0x39, 0x96, 0x5f, 0x80, 0x27, 0x02, 0x86, 0x40, 0x20, 0x83, 0x85,
++	0x00, 0x36, 0x81, 0xc0, 0x01, 0x88, 0x89, 0x81, 0x04, 0x00, 0x31, 0x82, 0x12, 0x01, 0x11, 0x38, 0x89, 0x5f, 0x01, 0x83,
++	0x11, 0x81, 0x13, 0x01, 0x02, 0x13, 0x81, 0x1f, 0x81, 0x83, 0x02, 0x88, 0x66, 0x63, 0x83, 0xf9, 0x01, 0x02, 0x04, 0x80,
++	0x98, 0x94, 0x5e, 0x81, 0x5f, 0x86, 0x26, 0x82, 0xc0, 0x82, 0x00, 0x83, 0x72, 0x01, 0x20, 0x48, 0x87, 0x96, 0x02, 0x98,
++	0x88, 0x84, 0x82, 0x26, 0x01, 0x02, 0x04, 0x85, 0x23, 0x01, 0x86, 0x66, 0x86, 0x98, 0x98, 0x5f, 0x80, 0x89, 0x00, 0x65,
++	0x83, 0x5f, 0x02, 0x00, 0x20, 0x46, 0x82, 0xc0, 0x81, 0x00, 0x01, 0x72, 0x12, 0x81, 0x4a, 0x01, 0x12, 0x68, 0x89, 0x5f,
++	0x01, 0x86, 0x21, 0x81, 0x4e, 0x01, 0x21, 0x27, 0x85, 0x23, 0x01, 0x66, 0x64, 0x85, 0x37, 0x00, 0x56, 0x80, 0xf5, 0x98,
++	0x5f, 0x85, 0x87, 0x00, 0x12, 0x87, 0xc0, 0x05, 0x84, 0x00, 0x22, 0x22, 0x22, 0x20, 0x80, 0xaa, 0x89, 0xe8, 0x01, 0x40,
++	0x02, 0x80, 0x14, 0x01, 0x00, 0x48, 0x87, 0xbe, 0x00, 0x21, 0x85, 0xf7, 0x98, 0x5f, 0x80, 0x37, 0x02, 0x86, 0x63, 0x11,
++	0x82, 0x28, 0x01, 0x01, 0x12, 0x87, 0xc0, 0x00, 0x43, 0x80, 0x0f, 0x01, 0x03, 0x48, 0x89, 0x36, 0x03, 0x98, 0x88, 0x84,
++	0x30, 0x80, 0x14, 0x00, 0x34, 0x87, 0xbe, 0x01, 0x21, 0x10, 0x82, 0x36, 0x01, 0x11, 0x36, 0x80, 0x95, 0x96, 0x5e, 0x81,
++	0xc0, 0x85, 0xe8, 0x01, 0x11, 0x24, 0x86, 0xc0, 0x03, 0x88, 0x44, 0x44, 0x44, 0x80, 0xa9, 0x8a, 0x5f, 0x01, 0x88, 0x84,
++	0x80, 0x14, 0x85, 0x1f, 0x02, 0x86, 0x66, 0x42, 0x83, 0x95, 0x02, 0x00, 0x20, 0x46, 0x99, 0xbe, 0x81, 0x37, 0x02, 0x66,
++	0x40, 0x20, 0x86, 0xc0, 0x86, 0x60, 0x82, 0x00, 0x8b, 0xe8, 0x88, 0x00, 0x00, 0x86, 0x86, 0xbe, 0x01, 0x02, 0x04, 0x80,
++	0xf4, 0x98, 0x5f, 0x80, 0x37, 0x01, 0x86, 0x63, 0x85, 0xc0, 0x01, 0x14, 0x66, 0x80, 0x2c, 0x87, 0x00, 0x8a, 0x36, 0x80,
++	0x88, 0x87, 0x00, 0x02, 0x66, 0x66, 0x41, 0x85, 0xbe, 0x00, 0x36, 0x80, 0x92, 0x98, 0x5e, 0x82, 0xc0, 0x84, 0x8b, 0x02,
++	0x01, 0x10, 0x46, 0x8a, 0x60, 0x8d, 0x88, 0x88, 0x5e, 0x01, 0x64, 0x01, 0x84, 0x32, 0x00, 0x12, 0x9c, 0xbe, 0x81, 0x5f,
++	0x02, 0x86, 0x40, 0x21, 0x83, 0x8c, 0x03, 0x12, 0x03, 0x66, 0x66, 0x80, 0x8e, 0x9d, 0x5f, 0x03, 0x86, 0x66, 0x66, 0x30,
++	0x85, 0x31, 0x00, 0x04, 0x80, 0x2f, 0x9a, 0x5f, 0x80, 0x37, 0x02, 0x86, 0x64, 0x02, 0x83, 0x2d, 0x02, 0x00, 0x20, 0x35,
++	0x88, 0x60, 0x8c, 0x36, 0x80, 0x88, 0x86, 0x5e, 0x00, 0x53, 0x86, 0x30, 0x00, 0x46, 0x80, 0x2e, 0x9a, 0x5e, 0x81, 0x37,
++	0x02, 0x66, 0x40, 0x20, 0x83, 0x2e, 0x02, 0x02, 0x02, 0x46, 0x87, 0x60, 0x94, 0x5f, 0x80, 0x5e, 0x01, 0x64, 0x20, 0x85,
++	0x2f, 0x01, 0x04, 0x66, 0x9d, 0xbe, 0x81, 0x37, 0x01, 0x86, 0x63, 0x86, 0x8f, 0x01, 0x03, 0x66, 0x87, 0x60, 0x8d, 0xe7,
++	0x85, 0x5e, 0x01, 0x66, 0x30, 0x86, 0x2e, 0x00, 0x36, 0x80, 0x2b, 0x9c, 0x5f, 0x81, 0x38, 0x01, 0x66, 0x30, 0x84, 0x90,
++	0x02, 0x01, 0x20, 0x34, 0x87, 0x60, 0x8a, 0x38, 0x84, 0xbe, 0x81, 0x5e, 0x02, 0x43, 0x02, 0x10, 0x84, 0xbe, 0x00, 0x03,
++	0x80, 0xbe, 0x8c, 0x86, 0x9c, 0xc0, 0x02, 0x02, 0x00, 0x35, 0x87, 0x60, 0x8f, 0xbe, 0x81, 0x5e, 0x01, 0x53, 0x00, 0x84,
++	0x8c, 0xa3, 0xbe, 0x8b, 0xc0, 0x03, 0x00, 0x11, 0x02, 0x46, 0x90, 0xc1, 0x88, 0xbd, 0x02, 0x64, 0x20, 0x11, 0x85, 0x8b,
++	0xa2, 0xbe, 0x8c, 0xc0, 0x02, 0x00, 0x20, 0x03, 0x88, 0x60, 0x82, 0x62, 0x84, 0x5c, 0x84, 0x5e, 0x00, 0x30, 0x87, 0x29,
++	0xa3, 0xbe, 0x84, 0xc0, 0x00, 0x21, 0x84, 0x35, 0x00, 0x01, 0x8c, 0x60, 0x87, 0x00, 0x84, 0x5e, 0x00, 0x10, 0x84, 0x28,
++	0x00, 0x12, 0xa4, 0xbe, 0x83, 0xc0, 0x01, 0x64, 0x01, 0x85, 0x37, 0x03, 0x01, 0x20, 0x02, 0x35, 0x80, 0x49, 0x81, 0x3c,
++	0x8a, 0x00, 0x81, 0x13, 0x01, 0x53, 0x20, 0x86, 0x5e, 0x02, 0x01, 0x10, 0x46, 0xa4, 0xbe, 0x83, 0xc0, 0x00, 0x42, 0x86,
++	0xf7, 0x03, 0x01, 0x20, 0x00, 0x34, 0x81, 0x4c, 0x8a, 0xc2, 0x81, 0xbc, 0x02, 0x66, 0x43, 0x00, 0x86, 0x5e, 0x02, 0x00,
++	0x20, 0x24, 0xa5, 0xbe, 0x84, 0xc0, 0x01, 0x30, 0x20, 0x86, 0x60, 0x03, 0x21, 0x00, 0x23, 0x45, 0x81, 0x4f, 0x85, 0x62,
++	0x82, 0x5c, 0x04, 0x66, 0x54, 0x32, 0x00, 0x12, 0x86, 0x5e, 0x01, 0x02, 0x03, 0xa7, 0xbe, 0x83, 0xc0, 0x01, 0x63, 0x01,
++	0x86, 0x3c, 0x05, 0x00, 0x12, 0x00, 0x02, 0x34, 0x46, 0x82, 0x54, 0x86, 0x00, 0x04, 0x64, 0x43, 0x20, 0x00, 0x21, 0x86,
++	0x20, 0x02, 0x01, 0x10, 0x36, 0xa7, 0xbe, 0x82, 0xc0, 0x03, 0x88, 0x66, 0x41, 0x02, 0x86, 0x3e, 0x07, 0x00, 0x12, 0x20,
++	0x00, 0x02, 0x33, 0x44, 0x56, 0x85, 0x5c, 0x02, 0x65, 0x44, 0x33, 0x80, 0x10, 0x87, 0x5e, 0x02, 0x00, 0x20, 0x14, 0x81,
++	0x5e, 0xa5, 0xbe, 0x82, 0xc0, 0x03, 0x86, 0x64, 0x30, 0x12, 0x87, 0x40, 0x00, 0x01, 0x80, 0x61, 0x80, 0x62, 0x01, 0x33,
++	0x44, 0x80, 0x00, 0x00, 0x33, 0x80, 0x5c, 0x80, 0x5d, 0x87, 0xde, 0x04, 0x00, 0x21, 0x03, 0x46, 0x68, 0xa8, 0xbe, 0x84,
++	0xc0, 0x01, 0x64, 0x10, 0x88, 0xa1, 0x80, 0x61, 0x00, 0x22, 0x87, 0x0c, 0x00, 0x22, 0x89, 0x5d, 0x03, 0x00, 0x12, 0x01,
++	0x46, 0xab, 0xbe, 0x84, 0x60, 0x01, 0x53, 0x00, 0x89, 0x60, 0x82, 0x62, 0x82, 0x00, 0x8a, 0x5c, 0x80, 0x5e, 0x01, 0x00,
++	0x35, 0xad, 0x5e, 0x01, 0x99, 0x99, 0x80, 0x30, 0x02, 0x86, 0x66, 0x43, 0x8c, 0x60, 0x92, 0x00, 0x04, 0x12, 0x00, 0x34,
++	0x66, 0x68, 0x80, 0x2e, 0xaa, 0x5e, 0x82, 0xc0, 0x02, 0x86, 0x66, 0x42, 0x9f, 0x60, 0x02, 0x12, 0x00, 0x24, 0x82, 0x5e,
++	0xab, 0xbe, 0x84, 0x60, 0x00, 0x65, 0x9e, 0x60, 0x80, 0x5e, 0x00, 0x56, 0xb1, 0x5e, 0x01, 0x99, 0x99, 0x80, 0x34, 0x01,
++	0x88, 0x66, 0x80, 0x60, 0x01, 0x22, 0x10, 0x97, 0x5d, 0x01, 0x01, 0x22, 0x80, 0x5e, 0x00, 0x66, 0x81, 0x29, 0xae, 0x5e,
++	0x84, 0x60, 0x04, 0x66, 0x43, 0x00, 0x02, 0x11, 0x95, 0x5e, 0x04, 0x11, 0x20, 0x00, 0x34, 0x66, 0xb5, 0x5e, 0x01, 0x99,
++	0x98, 0x84, 0x60, 0x00, 0x20, 0x94, 0xc2, 0x80, 0xbc, 0x00, 0x02, 0x84, 0x5e, 0x00, 0x89, 0xb1, 0x5f, 0x83, 0x60, 0x06,
++	0x86, 0x66, 0x64, 0x32, 0x00, 0x02, 0x21, 0x8e, 0x61, 0x07, 0x01, 0x12, 0x20, 0x00, 0x23, 0x46, 0x66, 0x68, 0xb7, 0x5e,
++	0x86, 0x60, 0x00, 0x65, 0x80, 0xc2, 0x02, 0x01, 0x22, 0x11, 0x89, 0x5d, 0x00, 0x11, 0x80, 0xd2, 0x02, 0x02, 0x34, 0x56,
++	0xbb, 0x5e, 0x84, 0x60, 0x03, 0x88, 0x66, 0x66, 0x64, 0x80, 0x61, 0x80, 0x62, 0x01, 0x21, 0x11, 0x80, 0xc6, 0x02, 0x01,
++	0x11, 0x12, 0x80, 0x5c, 0x80, 0x5d, 0x02, 0x46, 0x66, 0x66, 0x82, 0x1e, 0xb7, 0x5e, 0x85, 0x60, 0x00, 0x86, 0x81, 0x61,
++	0x00, 0x33, 0x80, 0x54, 0x85, 0x00, 0x01, 0x01, 0x33, 0x81, 0x5d, 0x82, 0xbc, 0xba, 0x5e, 0x85, 0x60, 0x81, 0x61, 0x0c,
++	0x66, 0x54, 0x44, 0x33, 0x33, 0x30, 0x00, 0x00, 0x03, 0x33, 0x33, 0x44, 0x45, 0x80, 0x0e, 0x83, 0x5d, 0xbc, 0x5e, 0x80,
++	0x00, 0x83, 0x46, 0x82, 0x61, 0x88, 0x00, 0x84, 0x5d, 0x00, 0x88, 0xbd, 0x5d, 0x87, 0x60, 0x80, 0x00, 0x85, 0x5c, 0x87,
++	0x11, 0xc0, 0x5e, 0x02, 0x99, 0x99, 0x98, 0x87, 0x4f, 0x8b, 0x00, 0x00, 0x89, 0xc2, 0x5e, 0x95, 0x61, 0xc6, 0x5d, 0x92,
++	0x61, 0xca, 0x5d, 0x8d, 0x62, 0xcf, 0x5c, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff, 0x00, 0xff,
++	0x00, 0x88, 0x00,
 +};
 diff --git a/core/ui/gfx.c b/core/ui/gfx.c
 index 69b2686..44c6796 100644
@@ -2367,10 +2557,10 @@ index df583ff..9a06c1d 100644
  msgid "Vibrate"
 diff --git a/core/ui/pro_ui.inc b/core/ui/pro_ui.inc
 new file mode 100644
-index 0000000..9eadbb0
+index 0000000..8a9644d
 --- /dev/null
 +++ b/core/ui/pro_ui.inc
-@@ -0,0 +1,634 @@
+@@ -0,0 +1,637 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
 +//
@@ -2392,7 +2582,7 @@ index 0000000..9eadbb0
 +
 +static bool pro_style(void)
 +{
-+	return ui_style <= UI_STYLE_DAYLIGHT && ui_style_available();
++	return (ui_style <= UI_STYLE_DAYLIGHT || ui_style == UI_STYLE_CYNDRONE) && ui_style_available();
 +}
 +
 +void ui_pro_ids_reset(void) { memset(pro_ids, 0, sizeof pro_ids); }
@@ -2726,7 +2916,7 @@ index 0000000..9eadbb0
 +{
 +	const ui_layout_t *L = &ui_layout;
 +	const font_t *lf = ui_layout.tiny, *sm = L->small;
-+	int w = gfx_width(), end = L->hint_y - 1;
++	int w = gfx_width(), end = L->hint_y - (cyndrone() ? 8 : 1);
 +	const char *label = NULL;
 +	color_t c = ui_col.fg;
 +	unsigned skip = 0;
@@ -2989,7 +3179,7 @@ index 0000000..9eadbb0
 +#endif
 +	}
 +	pro_collect(v, s);
-+	gfx_few_colors(ui_theme == UI_THEME_DARK);
++	gfx_few_colors(ui_theme == UI_THEME_DARK || ui_cyn_colors());
 +	gfx_clear(ui_col.bg);
 +	ui_draw_top(v, s, NULL, NULL);
 +	int y = ui_layout.strip_h + 2;
@@ -2999,7 +3189,10 @@ index 0000000..9eadbb0
 +		pro_instrument(v, s, y);
 +	else
 +		pro_operator(v, s, y);
-+	gfx_hline(0, ui_layout.hint_y - 1, gfx_width(), ui_col.line);
++	if (cyndrone())
++		hazard(ui_layout.hint_y - 7, 5, v->state == RS_TX ? ui_col.tx : ui_cyn_colors() ? CYN_YELLOW : ui_col.fg);
++	else
++		gfx_hline(0, ui_layout.hint_y - 1, gfx_width(), ui_col.line);
 +	ui_draw_banner(s);
 +	ui_draw_bottom(s, v->state == RS_TX ? TR(CALL_HINT_RELEASE_PTT, "Release PTT to stop") : home_hint(v, s));
 +	gfx_few_colors(false);
@@ -3271,8 +3464,21 @@ index 6cf749b..ceda1bc 100644
  #endif
  	{ TRX(WORD_VFO, "VFO"), NULL, SCR_ZONES },
  #if CONFIG_DMR_ROAMING
+diff --git a/core/ui/ui_gps.c b/core/ui/ui_gps.c
+index cd472f4..808ec34 100644
+--- a/core/ui/ui_gps.c
++++ b/core/ui/ui_gps.c
+@@ -45,7 +45,7 @@ static color_t sys_color(uint8_t sys)
+ 		RGB565(0x78, 0x30, 0xC0),
+ 	};
+ 	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || sys >= UI_GNSS_COUNT || ui_theme_is_night(ui_theme_get()) ||
+-	    ui_theme_get() == UI_THEME_BLACK_ORANGE)
++	    ui_theme_get() == UI_THEME_BLACK_ORANGE || ui_cyn_colors())
+ 		return ui_col.fg;
+ 	bool light_bg = ((ui_col.bg >> 5) & 0x3Fu) > 0x20u;
+ 	return light_bg ? light[sys] : dark[sys];
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index 24ca489..78b88ba 100644
+index 24ca489..d395b2d 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
 @@ -1,3 +1,4 @@
@@ -3521,7 +3727,7 @@ index 24ca489..78b88ba 100644
  #endif
  }
  
-@@ -9807,7 +9847,16 @@ static const tr_id_t n_backlight[] = { TRX(SET_VALUE_BACKLIGHT_5S_20S, "5s/20s")
+@@ -9807,18 +9847,34 @@ static const tr_id_t n_backlight[] = { TRX(SET_VALUE_BACKLIGHT_5S_20S, "5s/20s")
  };
  #if CONFIG_UI_COLOR
  #if CONFIG_UI_KAWAII
@@ -3539,8 +3745,12 @@ index 24ca489..78b88ba 100644
  #if CONFIG_UI_BUBBLES
  	UI_STYLE_PINK, UI_STYLE_BUBBLE_TAN, UI_STYLE_BUBBLE_OLIVE, UI_STYLE_BUBBLE_NAVY, UI_STYLE_BUBBLE_DARK,
  	UI_STYLE_BUBBLE_PURPLE, UI_STYLE_BUBBLE_BLUE, UI_STYLE_BUBBLE_GRAY, UI_STYLE_BUBBLE_GREEN, UI_STYLE_BUBBLE_SKY,
-@@ -9816,9 +9865,13 @@ static const int16_t v_style[] = { UI_STYLE_DEFAULT, UI_STYLE_RADIOFOUNDRY, UI_S
+ 	UI_STYLE_BUBBLE_LIGHT_PINK,
+ #endif
  	UI_STYLE_FACTORY_CENTERED,
++#if CONFIG_UI_PRO
++	UI_STYLE_CYNDRONE,
++#endif
  };
  static const tr_id_t n_style[] = {
 +#if CONFIG_UI_PRO
@@ -3554,16 +3764,36 @@ index 24ca489..78b88ba 100644
  	TRN(SET_VALUE_ACCENT_PINK, "Pink"),
  #endif
  	TRX(SET_VALUE_STYLE_CLASSIC, "RadioFoundry"),
-@@ -9838,7 +9891,7 @@ _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_s
+@@ -9832,13 +9888,16 @@ static const tr_id_t n_style[] = {
+ 	TRN(SET_VALUE_STYLE_BUBBLE_LIGHT_PINK, "Light Pink"),
+ #endif
+ 	TRX(SET_VALUE_STYLE_FACTORY_CENTERED, "Factory Centered"),
++#if CONFIG_UI_PRO
++	TRX(SET_VALUE_STYLE_CYNDRONE, "Cyndrone"),
++#endif
+ };
+ _Static_assert(sizeof v_style / sizeof v_style[0] == sizeof n_style / sizeof n_style[0], "visual style labels");
+ #endif
  static const int16_t v_theme[] = { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT,
- 	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
+-	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN };
++	UI_THEME_BLACK_ORANGE, UI_THEME_NIGHT_GREEN, UI_THEME_WHITE_YELLOW, UI_THEME_GRAY_YELLOW };
  static const tr_id_t n_theme[] = {
 -#if CONFIG_UI_KAWAII
 +#if CONFIG_UI_KAWAII && !CONFIG_UI_PRO
  	TRN(SET_VALUE_ACCENT_PINK, "Pink"),
  #else
  	TRN(SET_VALUE_THEME_DARK, "Dark"),
-@@ -10096,6 +10149,11 @@ static const int16_t v_scan_choice[] = { 0, 1, 2 };
+@@ -9846,7 +9905,8 @@ static const tr_id_t n_theme[] = {
+ 	TRN(SET_VALUE_THEME_LIGHT, "Light"),
+ 	TRN(SET_VALUE_THEME_HIGH_CONTRAST, "High contrast"), TRN(SET_VALUE_THEME_NIGHT, "Night (red)"),
+ 	TRN(SET_VALUE_THEME_BLACK_ORANGE, "Black/orange"),
+-	TRN(SET_VALUE_THEME_NIGHT_GREEN, "Night Shift Green") };
++	TRN(SET_VALUE_THEME_NIGHT_GREEN, "Night Shift Green"),
++	TRX(SET_VALUE_THEME_WHITE_YELLOW, "White/yellow"), TRX(SET_VALUE_THEME_GRAY_YELLOW, "Gray/yellow") };
+ static const int16_t v_accent[] = { UI_ACCENT_DEFAULT, UI_ACCENT_RED, UI_ACCENT_ORANGE, UI_ACCENT_YELLOW, UI_ACCENT_TEAL,
+ 				     UI_ACCENT_BLUE, UI_ACCENT_PURPLE, UI_ACCENT_PINK };
+ static const tr_id_t n_accent[] = { TRN(VALUE_DEFAULT, "Default"), TRN(SET_VALUE_ACCENT_RED, "Red"),
+@@ -10096,6 +10156,11 @@ static const int16_t v_scan_choice[] = { 0, 1, 2 };
  static const tr_id_t n_scan_start[] = { TRN(TOOLS_ROW_SCAN_LOW, "Scan low"), TRN(SCAN_CURRENT_FREQ, "Current frequency"),
  	TRN(SCAN_LAST_FREQ, "Last frequency") };
  static const tr_id_t n_scan_resume[] = { TRN(SCAN_TIME, "Time"), TRN(SCAN_CARRIER, "Carrier"), TRN(SCAN_STOP_CHOICE, "Stop") };
@@ -3575,7 +3805,7 @@ index 24ca489..78b88ba 100644
  static const set_item_t s_zone_scan[] = {
  	LIST(TRN(SET_LABEL_EMPTY_CHANNEL_DWELL, "Empty-channel dwell"), "zone scan speed delay channel time",
  	     UI_SET_ZONE_SCAN_DWELL, v_zone_scan_dwell, n_zone_scan_dwell),
-@@ -10106,6 +10164,10 @@ static const set_item_t s_zone_scan[] = {
+@@ -10106,6 +10171,10 @@ static const set_item_t s_zone_scan[] = {
  #endif
  	LIST(TRN(SCAN_RESUME_CHOICE, "Scan resume"), "scan resume", UI_SET_SCAN_RESUME, v_scan_choice, n_scan_resume),
  	NUMBER(TRN(SCAN_HOLD_TIME, "Scan hold time"), "scan hold seconds", UI_SET_SCAN_HOLD, 1, 60, 1, " s"),
@@ -3586,7 +3816,7 @@ index 24ca489..78b88ba 100644
  };
  
  static const int16_t v_permit[] = { RADIO_PERMIT_DEFAULT, RADIO_PERMIT_CHIRP, RADIO_PERMIT_TRIPLE };
-@@ -10128,6 +10190,11 @@ static const int16_t v_fm_mdc_when[] = { 0, CODEPLUG_ANI_PRE, CODEPLUG_ANI_POST,
+@@ -10128,6 +10197,11 @@ static const int16_t v_fm_mdc_when[] = { 0, CODEPLUG_ANI_PRE, CODEPLUG_ANI_POST,
  static const tr_id_t n_fm_mdc_when[] = { TRN(VALUE_OFF, "Off"), TRN(VALUE_AT_START, "At start"),
  	TRN(VALUE_AT_END, "At end"), TRN(VALUE_START_AND_END, "Start and end") };
  #endif
@@ -3598,7 +3828,7 @@ index 24ca489..78b88ba 100644
  static const set_item_t s_sound[] = {
  	NUMBER(TRN(TITLE_VOLUME, "Volume"), "speaker loudness", UI_SET_VOLUME, 0, RADIO_VOLUME_MAX, 1, NULL),
  	TOGGLE(TRN(SET_LABEL_KEY_TONES, "Key tones"), "beep", UI_SET_KEY_TONES),
-@@ -10141,6 +10208,7 @@ static const set_item_t s_sound[] = {
+@@ -10141,6 +10215,7 @@ static const set_item_t s_sound[] = {
  	TOGGLE(TRN(SET_LABEL_EMERGENCY_TONE, "Emergency tone"), "alarm", UI_SET_EMERGENCY_TONE),
  	TOGGLE(TRN(SET_LABEL_VOICE_PROMPTS, "Voice prompts"), "speech", UI_SET_VOICE_PROMPTS),
  	TOGGLE(TRN(SET_LABEL_MESSAGE_TONE, "Message / alert tones"), NULL, UI_SET_MESSAGE_TONE),
@@ -3606,20 +3836,20 @@ index 24ca489..78b88ba 100644
  #if CONFIG_VIBRATE
  	TOGGLE(TRN(SET_LABEL_VIBRATE, "Vibrate"), "vibration motor silent", UI_SET_VIBRATE),
  #endif
-@@ -10685,6 +10753,12 @@ static void set_value_text(const set_item_t *s, int32_t v, char *out, size_t len
+@@ -10685,6 +10760,12 @@ static void set_value_text(const set_item_t *s, int32_t v, char *out, size_t len
  			bool pink = style == UI_STYLE_PINK;
  #if CONFIG_UI_BUBBLES
  			pink = pink || style == UI_STYLE_BUBBLE_PINK;
 +#endif
 +#if CONFIG_UI_PRO
-+			if (style <= UI_STYLE_DAYLIGHT) {
++			if (style <= UI_STYLE_DAYLIGHT || style == UI_STYLE_CYNDRONE) {
 +				sb_str(&b, "Standard");	// the style's own palette, Daylight's is white
 +				break;
 +			}
  #endif
  			sb_str(&b, pink ? TR(SET_VALUE_ACCENT_PINK, "Pink") : TR(SET_VALUE_THEME_DARK, "Dark"));
  			break;
-@@ -10889,6 +10963,7 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10889,6 +10970,7 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_SCAN_TONE:
  		return !CONFIG_BEEP ? TR(WHY_TONES_NOT_IN_BUILD, "Tones: not in this build") : feats() & UI_FEAT_SCAN ?
  			NULL : TR(WHY_SCAN_NOT_IN_BUILD, "Scan: not in this build");
@@ -3627,7 +3857,7 @@ index 24ca489..78b88ba 100644
  	case UI_SET_ZONE_SCAN_DWELL:
  	case UI_SET_SCAN_START:
  	case UI_SET_SCAN_RESUME:
-@@ -10899,6 +10974,9 @@ static const char *set_why_not(const set_item_t *s)
+@@ -10899,6 +10981,9 @@ static const char *set_why_not(const set_item_t *s)
  		return !CONFIG_BEEP ? TR(WHY_TONES_NOT_IN_BUILD, "Tones: not in this build") :
  			feats() & UI_FEAT_EMERGENCY ? NULL :
  				TR(WHY_EMERGENCY_NOT_IN_BUILD, "Emergency: not in this build");
@@ -3637,7 +3867,16 @@ index 24ca489..78b88ba 100644
  	case UI_SET_MESSAGE_TONE:
  		return (feats() & UI_FEAT_SMS) || CONFIG_APRS_AFSK ? NULL :
  			TR(WHY_MESSAGES_NOT_IN_BUILD, "Messages: not in this build");
-@@ -11054,6 +11132,8 @@ static void group_select(uint16_t i, bool hold)
+@@ -10911,6 +10996,8 @@ static const char *set_why_not(const set_item_t *s)
+ 	case UI_SET_STRIP:
+ 		if (board.display != NULL && board.display->bpp == 1)
+ 			return TR(SET_WHY_COLOR_SCREENS_ONLY, "Colors are for color screens");
++		if (s->id != UI_SET_THEME && ui_cyn_colors())
++			return tr(TRX(SET_WHY_CYN_PALETTE, "The theme sets these colors"));
+ 		if (s->id != UI_SET_THEME && ui_svc_setting_get(UI_SET_THEME) == UI_THEME_BLACK_ORANGE)
+ 			return TR(SET_WHY_BLACK_ORANGE_PALETTE, "Black/orange sets these colors");
+ 		if (s->id == UI_SET_ACCENT || s->id == UI_SET_HOME_TEXT_COLOR) {
+@@ -11054,6 +11141,8 @@ static void group_select(uint16_t i, bool hold)
  		}
  #endif
  		set_store(s, s->values[next]);
@@ -3646,7 +3885,7 @@ index 24ca489..78b88ba 100644
  		break;
  	}
  	case ST_NUMBER:
-@@ -12416,8 +12496,14 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
+@@ -12416,8 +12505,14 @@ const ui_scr_def_t *const ui_scr[SCR_COUNT] = {
  	[SCR_MONITOR_SCAN] = &monitor_scan_screen,
  #endif
  #if CONFIG_CW
@@ -3712,7 +3951,7 @@ index 8078432..18005b1 100644
  #endif
  // The codeplug changed and no zone change of ours is queued: the editor's screens read their zone again
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index 5c50821..68af650 100644
+index 5c50821..b092c06 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
 @@ -5,6 +5,7 @@
@@ -3723,7 +3962,13 @@ index 5c50821..68af650 100644
  #include "board.h"
  #include "ui_screens.h"
  #include "fmt.h"
-@@ -70,7 +71,9 @@ static uint8_t ui_accent;	// UI_ACCENT_*
+@@ -66,11 +67,15 @@ static const font_t *font_largest;	// the large text setting's font (large_font)
+ ui_colors_t ui_col;
+ static uint8_t ui_theme;
+ 
++#define CYN_YELLOW RGB565(255, 210, 26)
++
+ static uint8_t ui_accent;	// UI_ACCENT_*
  static bool ui_strip_fill;
  
  #if CONFIG_UI_KAWAII
@@ -3733,7 +3978,7 @@ index 5c50821..68af650 100644
  #define ROSE_PAPER RGB565(255, 240, 245)
  #define ROSE_CARD RGB565(255, 250, 252)
  #define ROSE_SOFT RGB565(255, 213, 229)
-@@ -87,7 +90,7 @@ bool ui_style_available(void)
+@@ -87,7 +92,7 @@ bool ui_style_available(void)
  
  void ui_visual_style_set(uint8_t style)
  {
@@ -3742,16 +3987,16 @@ index 5c50821..68af650 100644
  		style = UI_STYLE_DEFAULT;
  	if (ui_style != style) {
  		ui_style = style;
-@@ -102,7 +105,7 @@ void ui_home_name_first_set(bool on)
+@@ -102,7 +107,7 @@ void ui_home_name_first_set(bool on)
  
  static bool kawaii(void)
  {
 -	return !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE &&
-+	return !UI_STYLE_RETIRED(UI_STYLE_PINK) && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE &&
++	return !UI_STYLE_RETIRED(UI_STYLE_PINK) && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE && ui_theme < UI_THEME_WHITE_YELLOW &&
  		ui_style == UI_STYLE_PINK && ui_style_available();
  }
  
-@@ -130,6 +133,14 @@ static void cu_compact_palette(void);
+@@ -130,6 +135,14 @@ static void cu_compact_palette(void);
  #endif
  #endif
  
@@ -3766,7 +4011,7 @@ index 5c50821..68af650 100644
  static bool factory_centered(void)
  {
  	return ui_style == UI_STYLE_FACTORY_CENTERED && ui_style_available();
-@@ -190,6 +201,7 @@ static void kawaii_center(const font_t *f, int y, const char *text, color_t c)
+@@ -190,6 +203,7 @@ static void kawaii_center(const font_t *f, int y, const char *text, color_t c)
  	gfx_text(f, (gfx_width() - gfx_text_width(f, fit)) / 2, y, fit, c);
  }
  
@@ -3774,7 +4019,7 @@ index 5c50821..68af650 100644
  static void kawaii_boot(const char *board_name, const char *version, const char *line1, const char *line2)
  {
  	int w = gfx_width(), h = gfx_height();
-@@ -245,6 +257,7 @@ static void kawaii_boot(const char *board_name, const char *version, const char
+@@ -245,12 +259,61 @@ static void kawaii_boot(const char *board_name, const char *version, const char
  	sb_str(&b, version);
  	kawaii_center(ui_layout.tiny, h - ui_layout.tiny->h - 2, foot, ROSE_INK);
  }
@@ -3782,34 +4027,143 @@ index 5c50821..68af650 100644
  #else
  #define kawaii() false
  #define centered_home() false
-@@ -400,8 +413,16 @@ void ui_theme_set(uint8_t theme)
+ #define factory_centered() false
+ #endif
+ 
++static bool cyndrone(void)
++{
++#if CONFIG_UI_KAWAII && CONFIG_UI_PRO
++	return ui_style == UI_STYLE_CYNDRONE && ui_style_available();
++#else
++	return false;
++#endif
++}
++
++bool ui_cyn_colors(void)
++{
++	return CONFIG_UI_COLOR && gfx_bpp() != 1 && (ui_theme >= UI_THEME_WHITE_YELLOW ||
++		(cyndrone() && ui_theme <= UI_THEME_HIGH_CONTRAST));
++}
++
++bool ui_duotone(void)
++{
++	return ui_theme == UI_THEME_BLACK_ORANGE || (ui_theme == UI_THEME_DARK && ui_cyn_colors());
++}
++
++// Red only for what transmits. The shades between text and background are the text edges' own colors (pro_palette)
++static void cyn_palette(void)
++{
++	bool light = ui_theme == UI_THEME_LIGHT, gray = ui_theme == UI_THEME_GRAY_YELLOW;
++	color_t accent = light ? RGB565(136, 88, 0) : CYN_YELLOW;	// yellow text doesn't read on white
++	ui_col.bg = light ? RGB565(255, 255, 255) : RGB565(0, 0, 0);
++	ui_col.fg = light ? RGB565(0, 0, 0) : ui_theme == UI_THEME_DARK ? CYN_YELLOW :
++		gray ? RGB565(208, 208, 208) : RGB565(255, 255, 255);
++	ui_col.dim = gfx_blend(ui_col.fg, ui_col.bg, 2);
++	ui_col.line = gfx_blend(ui_col.fg, ui_col.bg, 1);
++	if (ui_theme == UI_THEME_HIGH_CONTRAST)
++		ui_col.dim = ui_col.line = ui_col.fg;
++	ui_col.idle = ui_theme == UI_THEME_DARK ? ui_col.line : ui_col.dim;
++	ui_col.rx = ui_col.warn = ui_col.priv = accent;
++	ui_col.focus = gray ? RGB565(64, 52, 6) : CYN_YELLOW;
++	ui_col.tx = light ? RGB565(192, 16, 16) : RGB565(255, 64, 48);
++	ui_col.hint_bg = ui_col.pill_fg = ui_col.pill_dark_fg = ui_col.bg;
++}
++
++// Hazard tape across the screen, as on the disassembly drones
++static void hazard(int y, int h, color_t c)
++{
++	gfx_fill(0, y, gfx_width(), h, RGB565(0, 0, 0));
++	for (int i = 0; i < h; i++)
++		for (int x = -14 - i; x < gfx_width(); x += 28)
++			gfx_fill(x + 14, y + i, 14, 1, c);
++}
++
+ static const color_t acc[UI_ACCENT_COUNT] = {
+ 	[UI_ACCENT_DEFAULT] = RGB565(216, 216, 216),
+ 	[UI_ACCENT_RED] = RGB565(240, 112, 112),
+@@ -279,6 +342,13 @@ static void accent_apply(void)
+ 		ui_col.strip_warn = ui_col.focus_fg = ui_col.bg;
+ 		return;
+ 	}
++	if (ui_cyn_colors()) {
++		ui_col.focus_fg = ui_theme == UI_THEME_GRAY_YELLOW ? CYN_YELLOW : RGB565(0, 0, 0);
++		ui_col.chnum = ui_col.priv;
++		ui_col.strip_bg = ui_col.bg;
++		ui_col.strip_warn = ui_col.warn;
++		return;
++	}
+ 	if (ui_theme == UI_THEME_BLACK_ORANGE) {
+ 		ui_col.chnum = ui_col.strip_warn = ui_col.fg;
+ 		ui_col.strip_bg = ui_col.bg;
+@@ -387,6 +457,8 @@ void ui_theme_set(uint8_t theme)
+ 		ui_col.hint_bg = ui_col.bg;
+ 		ui_col.pill_fg = ui_col.bg; // active pills and dual-watch tags have an orange fill
+ 	}
++	if (ui_cyn_colors())
++		cyn_palette();
+ #if CONFIG_UI_KAWAII
+ 	if (rose_palette()) {
+ 		ui_col.bg = ROSE_PAPER;
+@@ -400,8 +472,16 @@ void ui_theme_set(uint8_t theme)
  		ui_col.hint_bg = ROSE_SOFT;
  		ui_col.priv = ROSE_ACCENT;
  	}
 +#endif
 +#if CONFIG_UI_KAWAII && CONFIG_UI_PRO
-+	if (pro_style() && ui_theme == UI_THEME_DARK)
++	if (pro_style() && ui_theme == UI_THEME_DARK && !ui_cyn_colors())
 +		pro_palette();
  #endif
  	accent_apply();
 +#if CONFIG_UI_KAWAII && CONFIG_UI_PRO
-+	if (pro_style() && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE)
++	if (pro_style() && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE && !ui_cyn_colors())
 +		pro_accent();
 +#endif
  #if CONFIG_UI_KAWAII && CONFIG_UI_BUBBLES && !CONFIG_UI_BUBBLE_FONT
  	if (custom_ui_enabled())
  		cu_compact_palette();
-@@ -815,6 +836,9 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+@@ -792,7 +872,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ 	bool merged = titled && gfx_height() < UI_TALL_PX;
+ 	bool scan_pill = !titled && s->scanning && s->home_no_scan_number && st == RS_IDLE && !v->monitor;
+ 	const char *word = scan_pill ? TR(TOP_CHIP_SCAN, "SCAN") : TR(TOP_STATE_IDLE, "IDLE");
+-	bool single_hue = ui_theme_is_night(ui_theme) || ui_theme == UI_THEME_BLACK_ORANGE;
++	bool single_hue = ui_theme_is_night(ui_theme) || ui_duotone();
+ 	color_t pbg = ui_col.idle, pfg = single_hue ? ui_col.fg : ui_col.pill_fg;
+ 	// FM with the monitor holding the squelch open shows RX, as the green LED does (radio_sm.c outputs()); MON stays
+ 	// beside the mode
+@@ -804,7 +884,10 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ #endif
+ 	switch (st) {
+ 	case RS_RX: word = "RX"; pbg = ui_col.rx; pfg = colored_pill_fg(); break;
+-	case RS_TX: word = v->aprs_tx ? "TX APRS" : "TX"; pbg = ui_col.tx; break;
++	case RS_TX: word = v->aprs_tx ? "TX APRS" : "TX"; pbg = ui_col.tx;
++		if (ui_cyn_colors())
++			pfg = ui_col.pill_fg;	// yellow on red is hard to read
++		break;
+ 	case RS_TX_DENIED: word = TR(TOP_STATE_NO_TX, "NO TX"); pbg = ui_col.warn; pfg = colored_pill_fg(); break;
+ 	default: break;
+ 	}
+@@ -814,7 +897,10 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ 		pfg = ui_col.pill_dark_fg;
  	// A filled strip (Settings > Display) draws on its own background in black, warnings in a dark shade that reads on
  	// it (accent_apply); the idle pill turns inverse on it, RX / TX / NO TX keep their colors and words (P5)
- 	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE;
+-	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE;
++	bool filled = CONFIG_UI_COLOR && ui_strip_fill && gfx_bpp() != 1 && ui_theme != UI_THEME_BLACK_ORANGE && !ui_cyn_colors();
 +#if CONFIG_UI_KAWAII && CONFIG_UI_PRO
 +	filled = filled && !pro_plain_strip();
 +#endif
  	color_t sbg = filled ? ui_col.strip_bg : ui_col.bg, sfg = filled ? ui_col.pill_dark_fg : ui_col.fg;
  	color_t swarn = filled ? ui_col.strip_warn : ui_col.warn;
  	if (filled && st == RS_IDLE) {
-@@ -1386,13 +1410,13 @@ static void draw_mark(int cx, int cy, int r)
+@@ -1018,7 +1104,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+ 	if ((!titled || factory_centered()) && s->gps_status != UI_GPS_OFF && lx + f->w + gps_width <= rx) {
+ 		if (factory_centered()) {
+ 			color_t color = sfg;
+-			if (gfx_bpp() != 1 && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE) {
++			if (gfx_bpp() != 1 && !ui_theme_is_night(ui_theme) && ui_theme != UI_THEME_BLACK_ORANGE && !ui_cyn_colors()) {
+ 				switch (s->gps_status) {
+ 				case UI_GPS_NO_SATS: color = RGB565(255, 48, 48); break;
+ 				case UI_GPS_SEARCHING: color = RGB565(255, 180, 0); break;
+@@ -1386,13 +1472,13 @@ static void draw_mark(int cx, int cy, int r)
  	}
  }
  
@@ -3827,12 +4181,21 @@ index 5c50821..68af650 100644
  	return f->h;
  }
  
-@@ -1523,25 +1547,157 @@ void ui_draw_user_splash(const char *board_name, const char *version, const char
+@@ -1523,25 +1609,172 @@ void ui_draw_user_splash(const char *board_name, const char *version, const char
  	ui_draw_builtin_splash(board_name, version, line1, line2);
  }
  
 +#if CONFIG_UI_PRO
 +#include "boot_photo.inc"
++
++// A drone's crossed eye
++static void cross_eye(int cx, int cy, int r, int t, color_t c)
++{
++	for (int i = -r; i <= r; i++) {
++		gfx_fill(cx + i - t / 2, cy + i, t, 1, c);
++		gfx_fill(cx - i - t / 2, cy + i, t, 1, c);
++	}
++}
 +
 +static void boot_center(const font_t *f, int y, const char *text, color_t c)
 +{
@@ -3841,17 +4204,16 @@ index 5c50821..68af650 100644
 +	gfx_text(f, (gfx_width() - gfx_text_width(f, fit)) / 2, y, fit, c);
 +}
 +
-+// The standard boot screen, until the codeplug sets a picture of its own: a framed photo with the name, the author,
-+// the owner's lines and the version around it. The layout follows DM32-NXDN-P25's own boot screen, in quiet colors.
++// The standard boot screen, until the codeplug sets a picture of its own: the picture between two hazard tapes, with
++// the name, the author, the owner's lines and the version under it. The layout follows DM32-NXDN-P25's own boot screen.
 +static void photo_boot(const char *board_name, const char *version, const char *line1, const char *line2)
 +{
-+	const color_t bg = RGB565(0, 0, 0), ink = RGB565(255, 255, 255), amber = RGB565(248, 176, 32),
++	const color_t bg = RGB565(0, 0, 0), ink = RGB565(255, 255, 255), amber = CYN_YELLOW,
 +		dim = RGB565(150, 150, 150);
 +	const ui_layout_t *L = &ui_layout;
 +	int w = gfx_width(), h = gfx_height();
-+	int x = (w - 192) / 2, y = 8;
++	int x = (w - 192) / 2, y = 0;
 +	gfx_clear(bg);
-+	gfx_round_fill(x - 4, y - 4, 200, 200, dim);
 +	// Decode the packed pixels (tools/gen_boot_photo.py) through a 256-byte circular history
 +#if CONFIG_SPLASH_IMAGE
 +	uint8_t *history = (uint8_t *)ui_render_text();
@@ -3872,7 +4234,9 @@ index 5c50821..68af650 100644
 +			pos++;
 +		}
 +	}
-+	y += 192 + 7;
++	hazard(0, 12, CYN_YELLOW);
++	hazard(h - 12, 12, CYN_YELLOW);
++	y += 192;
 +	int nw = gfx_text_width(L->large, FORK_NAME_A) + 1, nx = (w - nw - gfx_text_width(L->large, FORK_NAME_B)) / 2;
 +	gfx_text(L->large, nx, y, FORK_NAME_A, amber);
 +	gfx_text(L->large, nx + nw, y, FORK_NAME_B, ink);
@@ -3881,7 +4245,7 @@ index 5c50821..68af650 100644
 +	y += L->tiny->h + 2;
 +	const char *lines[2] = { line1, line2 };
 +	for (int i = 0; i < 2; i++) {
-+		if (lines[i] == NULL || lines[i][0] == '\0' || y + L->small->h > h - L->tiny->h)
++		if (lines[i] == NULL || lines[i][0] == '\0' || y + L->small->h > h - 14 - L->tiny->h)
 +			continue;
 +		boot_center(L->small, y, lines[i], ink);
 +		y += L->small->h;
@@ -3892,7 +4256,7 @@ index 5c50821..68af650 100644
 +	sb_str(&b, board_name);
 +	sb_str(&b, "  ");
 +	sb_str(&b, version);
-+	boot_center(L->tiny, h - L->tiny->h, foot, dim);
++	boot_center(L->tiny, h - 14 - L->tiny->h, foot, dim);
 +}
 +#endif
 +
@@ -3926,18 +4290,18 @@ index 5c50821..68af650 100644
 +void ui_draw_program(const char *board_name, const char *version, const char *exit_hint)
 +{
 +	const ui_layout_t *L = &ui_layout;
-+	const color_t bg = RGB565(0, 0, 0), ink = RGB565(255, 255, 255), amber = RGB565(248, 176, 32);
++	const color_t bg = RGB565(0, 0, 0), ink = RGB565(255, 255, 255), amber = CYN_YELLOW;
 +	color_t dim = gfx_blend(ink, bg, 2), dark = gfx_blend(ink, bg, 1);
 +	int w = gfx_width(), h = gfx_height();
 +	gfx_clear(bg);
 +	if (h >= 220 && w >= 200) {
 +		int x = (w - 184) / 2, y = h / 2 - 130;
-+		// The computer: a screen with lines of text on it, a neck and a foot
++		// The computer: a drone's face on the screen, a neck and a foot
 +		gfx_round_fill(x, y, 104, 74, dim);
 +		gfx_round_fill(x + 1, y + 1, 102, 72, dim);
 +		gfx_fill(x + 6, y + 6, 92, 58, bg);
-+		for (int i = 0; i < 4; i++)
-+			gfx_fill(x + 14, y + 15 + i * 11, i == 3 ? 24 : i & 1 ? 46 : 62, 4, i == 3 ? amber : dark);
++		cross_eye(x + 34, y + 35, 12, 7, amber);
++		cross_eye(x + 70, y + 35, 12, 7, amber);
 +		gfx_fill(x + 44, y + 74, 16, 10, dark);
 +		gfx_round_fill(x + 26, y + 84, 52, 6, dim);
 +		// The arrow
@@ -3949,11 +4313,16 @@ index 5c50821..68af650 100644
 +		gfx_round_fill(x + 170, y + 17, 9, 8, dark);
 +		gfx_round_fill(x + 142, y + 24, 42, 66, dim);
 +		gfx_fill(x + 147, y + 30, 32, 22, bg);
-+		gfx_fill(x + 151, y + 38, 20, 4, amber);
++		cross_eye(x + 156, y + 41, 4, 2, amber);
++		cross_eye(x + 170, y + 41, 4, 2, amber);
 +		for (int i = 0; i < 9; i++)
 +			gfx_fill(x + 148 + i % 3 * 11, y + 58 + i / 3 * 9, 8, 5, bg);
 +	}
-+	int y = h >= 220 ? h / 2 - 12 : 2;
++	int tape = h >= 300 ? 12 : 0, y = h >= 220 ? h / 2 - 12 - tape : 2;
++	if (tape) {
++		hazard(0, tape, CYN_YELLOW);
++		hazard(h - tape, tape, CYN_YELLOW);
++	}
 +	program_line(L->large, y, "PROGRAM", ink);
 +	y += L->large->h + 1;
 +	program_line(L->tiny, y, "by " FORK_DISCORD, dim);
@@ -3964,7 +4333,7 @@ index 5c50821..68af650 100644
 +	y += L->tiny->h;
 +	program_line(L->tiny, y, "until it has finished", dim);
 +	y += L->tiny->h + 8;
-+	if (y + 2 * L->tiny->h <= h)
++	if (y + 2 * L->tiny->h <= h - tape)
 +		program_line(L->tiny, y, exit_hint, dim);
 +	char foot[48];
 +	sbuf_t b;
@@ -3972,7 +4341,7 @@ index 5c50821..68af650 100644
 +	sb_str(&b, board_name);
 +	sb_str(&b, "  ");
 +	sb_str(&b, version);
-+	program_line(L->tiny, h - L->tiny->h, foot, dim);
++	program_line(L->tiny, h - tape - (tape ? 2 : 0) - L->tiny->h, foot, dim);
 +}
 +#endif
 +
@@ -3987,7 +4356,7 @@ index 5c50821..68af650 100644
  	const font_t *wf = gfx_text_width(L->large, word) <= w - 4 ? L->large :
  		gfx_text_width(L->medium, word) <= w - 4 ? L->medium : L->small;
  	// The owner's lines (the CPS boot text): as large as fits, never dropped
-@@ -1611,8 +1767,8 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
+@@ -1611,8 +1844,8 @@ void ui_draw_splash(const char *board_name, const char *version, const char *lin
  		int sw = side_w, ww = gfx_text_width(wf, word);
  		int x0 = (w - sw - ww) / 2, row_h = 2 * side_r > wf->h ? 2 * side_r : wf->h;
  		draw_mark(x0 + (sw - 4) / 2, y + row_h / 2, side_r);
@@ -3998,7 +4367,7 @@ index 5c50821..68af650 100644
  		y += row_h;
  	} else
  		y += draw_wordmark(wf, y);
-@@ -4880,6 +5036,10 @@ static void draw_home(const radio_view_t *v, const ui_state_t *s)
+@@ -4880,6 +5113,10 @@ static void draw_home(const radio_view_t *v, const ui_state_t *s)
  		return;
  	}
  #endif
@@ -4009,7 +4378,34 @@ index 5c50821..68af650 100644
  #if CONFIG_UI_KAWAII && (CONFIG_P25 || CONFIG_NXDN || CONFIG_YSF || CONFIG_M17 || CONFIG_DSTAR)
  	if (classic_air_portrait(v, s)) return;
  #endif
-@@ -7149,3 +7309,6 @@ void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8
+@@ -4958,7 +5195,7 @@ void ui_draw_home(const radio_view_t *v, const ui_state_t *s)
+ 	}
+ #endif
+ 	uint8_t a = s->home_text_color;
+-	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || ui_theme_is_night(ui_theme) || ui_theme == UI_THEME_BLACK_ORANGE ||
++	if (!CONFIG_UI_COLOR || gfx_bpp() == 1 || ui_theme_is_night(ui_theme) || ui_theme == UI_THEME_BLACK_ORANGE || ui_cyn_colors() ||
+ 	    a == UI_ACCENT_DEFAULT || a >= UI_ACCENT_COUNT) {
+ 		draw_home(v, s);
+ 		return;
+@@ -6313,7 +6550,7 @@ void ui_draw_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id,
+ 	sbuf_t b;
+ 	bool mono = gfx_bpp() == 1;
+ 	color_t bg = mono || ui_theme == UI_THEME_BLACK_ORANGE ? ui_col.bg : ui_col.tx;
+-	color_t fg = bg == ui_col.fg ? ui_col.bg : ui_col.fg;
++	color_t fg = bg == ui_col.fg || ui_cyn_colors() ? ui_col.bg : ui_col.fg;
+ 	gfx_clear(bg);
+ 	int y = ui_draw_top(v, s, TR(TITLE_EMERGENCY, "Emergency"), NULL) + 2;
+ 	const char *word = TR(EMERG_STATE_EMERGENCY, "EMERGENCY");
+@@ -6340,6 +6577,8 @@ void ui_draw_emergency(const radio_view_t *v, const ui_state_t *s, uint32_t id,
+ 		sb_u32(&b, id, 1);
+ 		gfx_text(L->small, (w - gfx_text_width(L->small, buf)) / 2, y, buf, fg);
+ 	}
++	if (ui_cyn_colors() && !mono && L->hint_y - y > 60)
++		hazard(L->hint_y - 24, 24, CYN_YELLOW);
+ 	ui_draw_hint(s->toast != NULL ? s->toast : TR(EMERG_HINT, "OK acknowledge  Back hide"), s->toast != NULL);
+ }
+ 
+@@ -7149,3 +7388,6 @@ void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8
  #if CONFIG_UI_KAWAII && CONFIG_UI_BUBBLES
  #include "custom_ui.inc"
  #endif
@@ -4017,10 +4413,25 @@ index 5c50821..68af650 100644
 +#include "pro_ui.inc"
 +#endif
 diff --git a/core/ui/ui_screens.h b/core/ui/ui_screens.h
-index 75b71bc..9716030 100644
+index 75b71bc..23f82ed 100644
 --- a/core/ui/ui_screens.h
 +++ b/core/ui/ui_screens.h
-@@ -308,12 +308,18 @@ bool ui_list_body_fits(const ui_state_t *s, const ui_list_t *l);
+@@ -228,11 +228,13 @@ typedef struct {
+ extern ui_colors_t ui_col;
+ // Color themes in saved order (Settings > Display). Apply after ui_layout_init.
+ enum { UI_THEME_DARK, UI_THEME_LIGHT, UI_THEME_HIGH_CONTRAST, UI_THEME_NIGHT, UI_THEME_BLACK_ORANGE,
+-       UI_THEME_NIGHT_GREEN, UI_THEME_COUNT };
++       UI_THEME_NIGHT_GREEN, UI_THEME_WHITE_YELLOW, UI_THEME_GRAY_YELLOW, UI_THEME_COUNT };
+ static inline bool ui_theme_is_night(uint8_t theme)
+ {
+ 	return theme == UI_THEME_NIGHT || theme == UI_THEME_NIGHT_GREEN;
+ }
++bool ui_cyn_colors(void);	// the Cyndrone style's own colors, or a theme made for it: black, white, yellow
++bool ui_duotone(void);		// everything in one hue on black: Black/orange, Cyndrone with the standard theme
+ void ui_theme_set(uint8_t theme);
+ uint8_t ui_theme_get(void);
+ #if CONFIG_UI_KAWAII
+@@ -308,12 +310,18 @@ bool ui_list_body_fits(const ui_state_t *s, const ui_list_t *l);
  void ui_draw_splash(const char *board_name, const char *version, const char *line1, const char *line2);
  // Built-in artwork only. The loader must keep both status lines visible and avoid codeplug reads.
  void ui_draw_builtin_splash(const char *board_name, const char *version, const char *line1, const char *line2);
@@ -4041,10 +4452,10 @@ index 75b71bc..9716030 100644
  #if CONFIG_YSF
 diff --git a/core/ui/ui_spectrum.c b/core/ui/ui_spectrum.c
 new file mode 100644
-index 0000000..12aebfd
+index 0000000..bd6c212
 --- /dev/null
 +++ b/core/ui/ui_spectrum.c
-@@ -0,0 +1,914 @@
+@@ -0,0 +1,921 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
 +// Tools > Spectrum: the levels over a band as bars with their peaks, and a waterfall of the sweeps below. The radio task
@@ -4438,6 +4849,13 @@ index 0000000..12aebfd
 +		unsigned r = ui_col.fg >> 11, g = ui_col.fg >> 5 & 63u, b = ui_col.fg & 31u;
 +		for (unsigned i = 0; i < sizeof part; i++)
 +			ramp[i] = (color_t)(r * part[i] / 16u << 11 | g * part[i] / 16u << 5 | b * part[i] / 16u);
++		return;
++	}
++	if (ui_cyn_colors()) {
++		// Violet to yellow to white: one yellow alone hides the difference between weak and strong
++		static const color_t violet[] = { 0, RGB565(40, 16, 88), RGB565(112, 24, 136), RGB565(200, 40, 88),
++			RGB565(248, 112, 24), RGB565(255, 210, 26), RGB565(255, 255, 255) };
++		memcpy(ramp, violet, sizeof ramp);
 +		return;
 +	}
 +	bool light = (ui_col.bg >> 11) > 20u;
@@ -4960,7 +5378,7 @@ index 0000000..12aebfd
 +};
 +#endif
 diff --git a/core/ui/ui_svc.h b/core/ui/ui_svc.h
-index 16f8e09..10b4eeb 100644
+index 16f8e09..0b8fe4e 100644
 --- a/core/ui/ui_svc.h
 +++ b/core/ui/ui_svc.h
 @@ -190,7 +190,7 @@ bool ui_svc_save_talk_target(uint32_t id, bool private_call);
@@ -5004,8 +5422,13 @@ index 16f8e09..10b4eeb 100644
  #if CONFIG_UI_BUBBLES
  	UI_STYLE_BUBBLE_PINK,
  #else
-@@ -548,6 +559,8 @@ enum {
+@@ -546,8 +557,13 @@ enum {
+ 	UI_STYLE_BUBBLE_LIGHT_PINK,
+ #endif
  	UI_STYLE_FACTORY_CENTERED,
++#if CONFIG_UI_PRO
++	UI_STYLE_CYNDRONE,
++#endif
  	UI_STYLE_COUNT };
  #define UI_STYLE_DEFAULT 0
 +// Not offered with the UI_PRO styles; a radio that has it saved reads the default. Its number stays taken
@@ -5047,10 +5470,21 @@ index 0f3a5c7..1a9ac57 100644
  		rs.zone_scan_dwell_ms = v16;
  		break;
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
-index 4fdc31d..c9a1cef 100644
+index 4fdc31d..7d61561 100644
 --- a/core/ui/ui_svc_storage.c
 +++ b/core/ui/ui_svc_storage.c
-@@ -347,13 +347,28 @@ int32_t ui_svc_setting_get(uint8_t id)
+@@ -79,6 +79,10 @@
+ #include "input/keyassign.h"
+ #endif
+ 
++#if CONFIG_UI_PRO && !CONFIG_UI_BUBBLES
++_Static_assert(UI_STYLE_CYNDRONE == SETTINGS_STYLE_CYNDRONE, "the first start's style");
++#endif
++
+ // The crash report's target is a contact number in 11 spare bits (settings.h)
+ #if CONFIG_CRASH_REPORT
+ _Static_assert(CODEPLUG_CONTACTS_MAX <= 0x7FF, "the crash report's target doesn't fit settings_crash_contact");
+@@ -347,13 +351,28 @@ int32_t ui_svc_setting_get(uint8_t id)
  #endif
  		settings_read(&st);
  		return (st.ui_flags & ui_flag(id)) != 0;
@@ -5080,7 +5514,7 @@ index 4fdc31d..c9a1cef 100644
  	case UI_SET_HOME_NAME_FIRST:
  		settings_read(&st);
  		return st.home_name_first == 1;
-@@ -417,6 +432,9 @@ int32_t ui_svc_setting_get(uint8_t id)
+@@ -417,6 +436,9 @@ int32_t ui_svc_setting_get(uint8_t id)
  	case UI_SET_RADIO_LED_MODE:
  		radio_get_settings(&rs);
  		return rs.led_mode;
@@ -5090,7 +5524,7 @@ index 4fdc31d..c9a1cef 100644
  	case UI_SET_ZONE_SCAN_DWELL:
  		radio_get_settings(&rs);
  		return rs.zone_scan_dwell_ms;
-@@ -587,6 +605,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
+@@ -587,6 +609,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
  	case UI_SET_FM_MDC_WHEN:
  	case UI_SET_VFO_SCAN_LOW:
  	case UI_SET_VFO_SCAN_HIGH:
@@ -5098,7 +5532,7 @@ index 4fdc31d..c9a1cef 100644
  	case UI_SET_ZONE_SCAN_DWELL:
  	case UI_SET_SCAN_START:
  	case UI_SET_SCAN_RESUME:
-@@ -640,6 +659,26 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
+@@ -640,6 +663,26 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
  					    st->updown_home & ~SETTINGS_HOME_LABEL_FIRST);
  		settings_end(hal_millis());
  		return true;
@@ -5125,6 +5559,15 @@ index 4fdc31d..c9a1cef 100644
  	case UI_SET_VIBRATE:
  		st = settings_begin();
  		st->ui_flags = (uint8_t)(value != 0 ? st->ui_flags & ~SETTINGS_UI_NO_VIBRATE :
+@@ -691,7 +734,7 @@ bool ui_svc_setting_set(uint8_t id, int32_t value)
+ 	case UI_SET_AUTO_OFF_MIN:
+ 		st = settings_begin();
+ 		if (id == UI_SET_THEME) {
+-			settings_set_theme(st, (uint8_t)clamp16(value, 0, SETTINGS_THEME_NIGHT_GREEN));
++			settings_set_theme(st, (uint8_t)clamp16(value, 0, SETTINGS_THEME_GRAY_YELLOW));
+ 		} else if (id == UI_SET_ACCENT) {
+ 			st->accent = (uint8_t)((st->accent & ~SETTINGS_ACCENT_COLOR) |
+ 					       clamp16(value, 0, SETTINGS_ACCENT_COLOR));
 diff --git a/core/ui/ui_svc_stub.c b/core/ui/ui_svc_stub.c
 index fd5df65..e84504c 100644
 --- a/core/ui/ui_svc_stub.c
@@ -6055,9 +6498,18 @@ index a548aad..0964c96 100644
  }
  
 diff --git a/tests/host/settingsTest.c b/tests/host/settingsTest.c
-index 4c45463..40c6351 100644
+index 4c45463..0cdb1fd 100644
 --- a/tests/host/settingsTest.c
 +++ b/tests/host/settingsTest.c
+@@ -139,7 +139,7 @@ static void test_settings_basic(void)
+ 	CHECK(st.load == SETTINGS_DEFAULTS && st.seq == 0);
+ 	settings_read(&s);
+ 	CHECK(s.brightness == 100 && s.squelch == SETTINGS_UNSET8 && s.beeps == 1);
+-	CHECK(s.classic_style == 0);
++	CHECK(s.classic_style == SETTINGS_STYLE_CYNDRONE && settings_theme(&s) == 0);	// a new radio starts with it
+ 	CHECK(s.dstar_tx_eq == 0);
+ 	CHECK((s.accent & SETTINGS_AUDIO_MASK) == 0);	// noise reduction on, AGC off (a record from before them: also 0)
+ 	// Zone shares accepted by default, and by a record that stored the old Off (0) or Ask (1); only 2 turns them off
 @@ -170,7 +170,7 @@ static void test_settings_basic(void)
  	CHECK(st.dirty && st.saves == 0);
  	settings_poll(4500);
@@ -6076,7 +6528,39 @@ index 4c45463..40c6351 100644
  	CHECK(s.vfo_rx_hz == 146520000 && s.squelch == 4 && strcmp(s.radio_name, "Q0TEST") == 0);
  	CHECK(s.accent == (SETTINGS_AUDIO_NO_NOISE_REDUCTION | SETTINGS_AUDIO_AGC | 3u));
  	CHECK(s.classic_style == 1);
-@@ -216,7 +216,7 @@ static void test_settings_wear(void)
+@@ -197,6 +197,31 @@ static void test_settings_basic(void)
+ 	settings_end(10100);
+ 	settings_get_stats(&st);
+ 	CHECK(!st.dirty);
++
++	// Saved by another firmware (no "offered" mark): its default style gives way once, a chosen one or a theme stays
++	static const struct { uint8_t style, theme, want; } kept[] = {
++		{ 0, 0, SETTINGS_STYLE_CYNDRONE }, { 1, 0, 1 }, { 0, 1, 0 },
++	};
++	for (unsigned i = 0; i < 3; i++) {
++		w = settings_begin();
++		w->classic_style = kept[i].style;
++		settings_set_theme(w, kept[i].theme);
++		w->home_flags &= (uint8_t)~SETTINGS_HOME_CYN_OFFERED;
++		settings_end(12000);
++		settings_poll(16000);
++		boot();
++		settings_read(&s);
++		CHECK(s.classic_style == kept[i].want && settings_theme(&s) == kept[i].theme && s.squelch == 4);
++		settings_poll(20000);
++	}
++	w = settings_begin();
++	w->classic_style = 0;			// Operator chosen afterwards: kept
++	settings_set_theme(w, 0);
++	settings_end(21000);
++	settings_poll(25000);
++	boot();
++	settings_read(&s);
++	CHECK(s.classic_style == 0 && settings_theme(&s) == 0);
+ 	CHECK(sim_flash_violations() == 0);
+ }
+ 
+@@ -216,7 +241,7 @@ static void test_settings_wear(void)
  		CHECK(settings_flush());
  	}
  	settings_get_stats(&st);
@@ -6085,7 +6569,7 @@ index 4c45463..40c6351 100644
  	uint32_t lo = 0xFFFFFFFFu, hi = 0;
  	for (unsigned k = 0; k < sectors; k++) {
  		uint32_t e = sim_flash_erases(map.settings_addr + k * STORAGE_SECTOR);
-@@ -337,7 +337,7 @@ static void test_settings_versions(void)
+@@ -337,7 +362,7 @@ static void test_settings_versions(void)
  			settings_end(1);
  			CHECK(settings_flush());
  			settings_get_stats(&st);
@@ -6094,7 +6578,7 @@ index 4c45463..40c6351 100644
  		} else {
  			CHECK(st.load == SETTINGS_DEFAULTS && s.squelch == SETTINGS_UNSET8);
  		}
-@@ -348,16 +348,16 @@ static void test_settings_versions(void)
+@@ -348,16 +373,16 @@ static void test_settings_versions(void)
  	settings_begin()->squelch = 1;
  	settings_end(1);
  	settings_flush();
@@ -6115,7 +6599,7 @@ index 4c45463..40c6351 100644
  	// No flash map: RAM only
  	sim_flash.map = NULL;
  	CHECK(!storage_init());
-@@ -632,7 +632,7 @@ static void power_record(uint32_t seq, uint8_t levels)
+@@ -632,7 +657,7 @@ static void power_record(uint32_t seq, uint8_t levels)
  	old.power_levels = levels;
  	sim_flash_create(FLASH_SIZE, &map);
  	put_record(&map, 0, 0, seq, SETTINGS_LAYOUT | (1u << SETTINGS_PAGE_SHIFT),
@@ -6124,7 +6608,7 @@ index 4c45463..40c6351 100644
  		   true);
  	put_record(&map, 0, 1, seq + 1u, SETTINGS_LAYOUT, SETTINGS_PAGE_BYTES, &old, true, true);
  	boot();
-@@ -651,7 +651,7 @@ static void test_settings_power_levels(void)
+@@ -651,7 +676,7 @@ static void test_settings_power_levels(void)
  		power_record(1, other[i]);
  		settings_read(&s);
  		settings_get_stats(&st);
@@ -6133,7 +6617,18 @@ index 4c45463..40c6351 100644
  		CHECK(s.vfo_power == SETTINGS_UNSET8 && s.vfo2_power == SETTINGS_UNSET8 &&
  		      s.master_power == SETTINGS_UNSET8 && s.aprs_power == 0 && s.power_levels == 5);
  	}
-@@ -772,7 +772,7 @@ static void test_settings_pages(void)
+@@ -722,6 +747,10 @@ static void test_crash_bits(void)
+ 	s.theme = 3;				// Night uses the last value in the original theme bits.
+ 	CHECK(settings_theme(&s) == 3);
+ 	s.home_flags = SETTINGS_HOME_NO_ZONE;
++	for (uint8_t theme = 0; theme <= SETTINGS_THEME_GRAY_YELLOW; theme++) {
++		settings_set_theme(&s, theme);
++		CHECK(settings_theme(&s) == theme);
++	}
+ 	settings_set_theme(&s, SETTINGS_THEME_NIGHT_GREEN);
+ 	CHECK((s.theme & SETTINGS_SMALL_MASK) == 0);
+ 	for (uint16_t n = 0; n <= 2047; n++) {
+@@ -772,7 +801,7 @@ static void test_settings_pages(void)
  	settings_t s, pl;
  	settings_stats_t st;
  
@@ -6142,7 +6637,7 @@ index 4c45463..40c6351 100644
  	sim_flash_create(FLASH_SIZE, &map);
  	boot();
  	settings_t *w = settings_begin();
-@@ -791,22 +791,22 @@ static void test_settings_pages(void)
+@@ -791,22 +820,22 @@ static void test_settings_pages(void)
  	      s.dual_state == (SETTINGS_DUAL_ON | SETTINGS_DUAL_B_SEL) && s.vfo2_rx_hz == 446006250u &&
  	      s.vfo2_talk == (0x80000000u | 9996543u) && s.home_name_first == 1);
  
@@ -6170,7 +6665,7 @@ index 4c45463..40c6351 100644
  
  	// A page 1 ending at the old size keeps the default Home layout.
  	settings_defaults(&pl);
-@@ -820,27 +820,57 @@ static void test_settings_pages(void)
+@@ -820,27 +849,57 @@ static void test_settings_pages(void)
  	settings_read(&s);
  	CHECK(s.home_name_first == 0);
  
@@ -6232,7 +6727,7 @@ index 4c45463..40c6351 100644
  	boot();
  	settings_read(&s);
  	CHECK(s.squelch == 3 && s.vfo2_rx_hz == 440000000u);
-@@ -850,7 +880,7 @@ static void test_settings_pages(void)
+@@ -850,7 +909,7 @@ static void test_settings_pages(void)
  	settings_defaults(&pl);
  	pl.vfo2_rx_hz = 445000000u;
  	sim_flash_create(FLASH_SIZE, &map);
@@ -6241,7 +6736,7 @@ index 4c45463..40c6351 100644
  		   (const uint8_t *)&pl + SETTINGS_PAGE_BYTES, true, true);
  	for (uint32_t i = 1; i < 8u * 16u; i++) {
  		pl.squelch = (uint8_t)(i % 10u);
-@@ -864,7 +894,7 @@ static void test_settings_pages(void)
+@@ -864,7 +923,7 @@ static void test_settings_pages(void)
  	settings_end(4);
  	CHECK(settings_flush());
  	settings_get_stats(&st);
@@ -6250,7 +6745,7 @@ index 4c45463..40c6351 100644
  	boot();
  	settings_read(&s);
  	settings_get_stats(&st);
-@@ -1032,7 +1062,7 @@ static void test_settings_bad_records(void)
+@@ -1032,7 +1091,7 @@ static void test_settings_bad_records(void)
  			settings_end(1);
  			CHECK(settings_flush());
  			settings_get_stats(&st);
@@ -6259,7 +6754,7 @@ index 4c45463..40c6351 100644
  		}
  		CHECK(sim_flash_violations() == 0);
  	}
-@@ -1055,7 +1085,7 @@ static void test_settings_bad_records(void)
+@@ -1055,7 +1114,7 @@ static void test_settings_bad_records(void)
  	boot();
  	settings_read(&s);
  	settings_get_stats(&st);
@@ -6268,7 +6763,7 @@ index 4c45463..40c6351 100644
  
  	// A ring with no free slot and nothing valid (every slot torn): the save erases a sector and works
  	sim_flash_create(FLASH_SIZE, &map);
-@@ -1092,14 +1122,14 @@ static void test_settings_worn_sector(void)
+@@ -1092,14 +1151,14 @@ static void test_settings_worn_sector(void)
  
  	sim_flash_create(FLASH_SIZE, &map_two);
  	boot();
@@ -6286,7 +6781,7 @@ index 4c45463..40c6351 100644
  	sim_flash_bad_range(map_two.settings_addr + STORAGE_SECTOR, STORAGE_SECTOR);
  	// Saves fail while sector 1 doesn't program; each one walks past 4 of its slots (the first erases sector 1).
  	// From the second on, a power cut is armed at the first flash operation of the save: the one that would
-@@ -1115,7 +1145,7 @@ static void test_settings_worn_sector(void)
+@@ -1115,7 +1174,7 @@ static void test_settings_worn_sector(void)
  	}
  	boot();
  	settings_read(&s);
@@ -6295,7 +6790,7 @@ index 4c45463..40c6351 100644
  		printf("FAIL worn sector: failed saves and a cut lose the settings (vfo_rx_hz %u, cut %d)\n", s.vfo_rx_hz,
  		       cut_seen);
  		failures++;
-@@ -1306,7 +1336,7 @@ static void test_startup_pin(void)
+@@ -1306,7 +1365,7 @@ static void test_startup_pin(void)
  	// A full, CRC-valid settings page can contain bytes at the PIN offsets from a different layout.
  	settings_t unrecognized = old;
  	memset(unrecognized.pin_verifier, 0, sizeof unrecognized.pin_verifier);
@@ -6305,7 +6800,7 @@ index 4c45463..40c6351 100644
  	put_record(&map, 0, 0, 1, SETTINGS_LAYOUT | (1u << SETTINGS_PAGE_SHIFT), full_len,
  		   (const uint8_t *)&unrecognized + SETTINGS_PAGE_BYTES, true, true);
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 9f39d29..cc56704 100644
+index 9f39d29..171c5ab 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -71,6 +71,7 @@
@@ -6522,6 +7017,28 @@ index 9f39d29..cc56704 100644
  	if (strcmp(t, "gps") == 0 && arg != NULL) {	// Settings > Location > GPS: gps:on / gps:off
  		ui_svc_setting_set(UI_SET_GPS, strcmp(arg, "on") == 0);
  		return true;
+@@ -4831,7 +4938,7 @@ static bool run_token(char *t, char *err, size_t len)
+ 	return press(t, false, err, len);
+ }
+ 
+-const char *const sim_themes[SIM_THEME_COUNT] = { "dark", "light", "high_contrast", "night", "black_orange", "night_green" };	// ui_theme_set's order
++const char *const sim_themes[SIM_THEME_COUNT] = { "dark", "light", "high_contrast", "night", "black_orange", "night_green", "white_yellow", "gray_yellow" };	// ui_theme_set's order
+ 
+ int sim_theme_find(const char *name)
+ {
+diff --git a/tests/host/sim/ui_sim.h b/tests/host/sim/ui_sim.h
+index ec14b9d..2253778 100644
+--- a/tests/host/sim/ui_sim.h
++++ b/tests/host/sim/ui_sim.h
+@@ -51,7 +51,7 @@ void sim_enable_crc_diag(void);
+ bool sim_run(const char *script, char *err, size_t err_len);
+ // Color themes (Settings > Display), as ui_theme_set numbers them: "dark", "light", "high_contrast"; theme: in a
+ // script. sim_theme_find: the number, or -1
+-#define SIM_THEME_COUNT	6
++#define SIM_THEME_COUNT	8
+ extern const char *const sim_themes[SIM_THEME_COUNT];
+ int sim_theme_find(const char *name);
+ // A highlight color by its gallery name (red, light_blue, ...; color: in a script): UI_ACCENT_*, or -1
 diff --git a/tests/host/st7789Test.c b/tests/host/st7789Test.c
 index 9c33554..35d5980 100644
 --- a/tests/host/st7789Test.c
@@ -6570,7 +7087,7 @@ index 9c33554..35d5980 100644
  	test_rows();
  	test_rows_indexed();
 diff --git a/tests/host/uiFlowTest.c b/tests/host/uiFlowTest.c
-index 5395b09..17dbcf2 100644
+index 5395b09..fd73b9c 100644
 --- a/tests/host/uiFlowTest.c
 +++ b/tests/host/uiFlowTest.c
 @@ -431,6 +431,7 @@ static const flow_t flows[] = {
@@ -6602,6 +7119,15 @@ index 5395b09..17dbcf2 100644
  	  false },
  	{ "S low battery warning", "", "battery:14", "banner=Battery_14%", 0, false },
  	// What reaches the user lights the screen; the radio's own traffic doesn't (radio_view_wakes covers the radio side)
+@@ -1709,7 +1720,7 @@ static const flow_t flows_k[] = {
+ 	{ "S night theme (color screens)", "", "ok 7 2 down down ok ok ok", "set7=3 shows=Night", 8, false },
+ 	{ "S Night Shift Green", "", "ok 7 2 down down ok ok ok ok ok", "set7=5 shows=Night", 10, false },
+ 	{ "S green survives reboot", "ok 7 2 down down ok ok ok ok ok wait:2000", "reboot", "set7=5 screen=home", 0, false },
+-	{ "S green wraps back to Dark", "theme:night_green", "ok 7 2 down down ok", "set7=0", 6, false },
++	{ "S the yellow themes follow green, then Dark", "theme:night_green", "ok 7 2 down down ok expect:set7=6 ok expect:set7=7 ok", "set7=0", 8, false },
+ 	{ "S highlight color red (the first after Default)", "", "ok 7 2 down down down ok", "set61=1", 7, false },
+ 	{ "S filled status bar off (on by default)", "", "ok 7 2 down down down down ok", "set62=0", 8, false },
+ #else
 @@ -1772,6 +1783,8 @@ static const flow_t flows_k[] = {
  	{ "K a key set to the previous zone", "", "zone-", "zone=2", 1, false },
  	{ "K a key set to scan, from a menu", "ok 7", "scankey", "scanning=1", 1, false },
@@ -6611,6 +7137,78 @@ index 5395b09..17dbcf2 100644
  	{ "K scan skip without scan", "", "skipkey", "scanning=0 toast=Not_scanning", 1, false },
  	{ "K scan skip before any signal", "scankey", "skipkey", "scanning=1 toast=Nothing_to_skip_yet", 1, false },
  	{ "K scan skip on a received channel", "scankey rx:9991234,201,a", "skipkey",
+@@ -3688,8 +3701,12 @@ int main(int argc, char **argv)
+ 			fails++;
+ 		}
+ 		uint8_t paper[2], photo[2];
+-		gfx_read_rgb565(0, paper, sizeof paper);
+-		gfx_read_rgb565((55u * 240u + 45u) * 2u, photo, sizeof photo);
++		gfx_read_rgb565(100u * 240u * 2u, paper, sizeof paper);	// the row's black edge, then the picture on it
++		for (unsigned x = 0; x < 240u; x++) {
++			gfx_read_rgb565((100u * 240u + x) * 2u, photo, sizeof photo);
++			if (memcmp(paper, photo, sizeof paper) != 0)
++				break;
++		}
+ 		if (memcmp(paper, photo, sizeof paper) == 0) {
+ 			printf("FAIL kawaii startup photograph was not drawn\n");
+ 			fails++;
+diff --git a/tools/draw_boot_art.py b/tools/draw_boot_art.py
+new file mode 100644
+index 0000000..b361874
+--- /dev/null
++++ b/tools/draw_boot_art.py
+@@ -0,0 +1,51 @@
++#!/usr/bin/env python3
++# SPDX-License-Identifier: GPL-3.0-or-later
++# Copyright (c) 2026 its_violet (github.com/ItssViolet)
++"""Draw the boot screen's picture, for gen_boot_photo.py: draw_boot_art.py OUT.png. Needs Pillow."""
++import sys
++from PIL import Image, ImageChops, ImageDraw, ImageFilter
++
++S, N = 192, 8	# side, oversampling
++YELLOW = (255, 210, 26)
++
++
++def canvas():
++	im = Image.new('L', (S * N, S * N))
++	return im, ImageDraw.Draw(im)
++
++
++def box(*v):
++	return [round(x * N) for x in v]
++
++
++def worker():
++	"""The emblem on the worker drones' chest in Murder Drones (Glitch Productions), redrawn: a helmet over two eyes."""
++	im, d = canvas()
++	d.ellipse(box(22, 42, 170, 164), fill=255)		# the face's rim...
++	d.ellipse(box(35, 52, 157, 152), fill=0)		# ...and the dark face
++	d.rectangle(box(0, 0, 192, 100), fill=0)
++	d.pieslice(box(22, 30, 170, 158), 180, 360, fill=255)	# the helmet
++	d.rounded_rectangle(box(77, 26, 115, 40), 3 * N, fill=255)
++	d.rectangle(box(14, 80, 178, 107), fill=255)		# its brim, with a cap at each end
++	for x in (8, 166):
++		d.rounded_rectangle(box(x, 76, x + 18, 107), 5 * N, fill=255)
++	for x in (68, 109):
++		d.rounded_rectangle(box(x, 98, x + 15, 136), 6 * N, fill=255)
++	return im
++
++
++def main():
++	if len(sys.argv) != 2:
++		sys.exit(__doc__)
++	im = worker()
++	tall = im.crop(im.getbbox())
++	tall = tall.resize((tall.width // N, tall.height * 9 // 8 // N), Image.LANCZOS)	# a little taller than drawn above
++	mask = Image.new('L', (S, S))
++	mask.paste(tall, ((S - tall.width) // 2, 98 - tall.height // 2))
++	glow = mask.filter(ImageFilter.GaussianBlur(7)).point(lambda v: v // 48 * 16)
++	light = ImageChops.lighter(mask, glow)
++	Image.merge('RGB', [light.point(lambda v, c=c: v * c // 255) for c in YELLOW]).save(sys.argv[1])
++
++
++if __name__ == '__main__':
++	main()
 diff --git a/tools/gen_boot_photo.py b/tools/gen_boot_photo.py
 new file mode 100644
 index 0000000..57a02f1

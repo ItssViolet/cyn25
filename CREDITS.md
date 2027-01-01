@@ -14,6 +14,9 @@ Cyn25 is by its_violet ([ItssViolet](https://github.com/ItssViolet)). It is a sm
 - **ea1nk, jeffgus, 9V1BF, N1ADJ, javibri** and everyone else named in the
   [base firmware's credits](https://github.com/donttellmeimcute/DM32-nxdn-p25#readme).
 
+The emblem on the startup screen is the one worker drones wear in *Murder Drones*. It belongs to Glitch Productions and is
+not covered by this repository's licenses. It is redrawn here for a fan project that Glitch Productions has not approved.
+
 The license texts are in [LICENSES](LICENSES), and the base records the origin of each part in its `docs/licenses.md`.
 
 Baofeng, DVSI and AMBE are trademarks of their owners. This repository holds no AMBE codec and no Baofeng firmware.

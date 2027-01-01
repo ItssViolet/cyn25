@@ -16,10 +16,10 @@ CB needs **Tools > RX past bands** turned on.
 ![The Spectrum while it sweeps, and while you listen](../images/spectrum-40.png)
 
 - **Bars, at the top:** the signal on each frequency now. A taller bar is a stronger signal. The small marks above the
-  bars are the recent peaks. The gray bars along the bottom are noise.
-- **Waterfall, at the bottom:** the same band over time. Each line is one sweep, and the newest is at the top. Blue is
-  weak and red is strong. A vertical stripe is a signal that stays on, and a short piece is a brief transmission.
-- **White line:** the cursor. The large number is its frequency, and its level is below in dBm. A number closer to zero
+  bars are the recent peaks. The dimmer bars along the bottom are noise.
+- **Waterfall, at the bottom:** the same band over time. Each line is one sweep, and the newest is at the top. In the
+  Cyndrone look, violet is weak and yellow and white are strong. In the others, blue is weak and red is strong. A vertical stripe is a signal that stays on, and a short piece is a brief transmission.
+- **Vertical line:** the cursor. The large number is its frequency, and its level is below in dBm. A number closer to zero
   is a stronger signal.
 
 ## Keys
@@ -41,7 +41,7 @@ Turn the knob faster, or hold Up or Down, to move faster.
 This setting divides the screen between the bars and the waterfall. The first number is the share for the bars (the
 peaks), and the second is the share for the waterfall. It changes only the picture, not the reception.
 
-1. In the band list, go down to **Peaks:Waterfall** and press **OK**. The value turns orange.
+1. In the band list, go down to **Peaks:Waterfall** and press **OK**. The value changes color.
 2. Change it with the knob or Up and Down, from 20:80 to 80:20, and press **OK**.
 
 ![The setting, then the screen at 20:80, 40:60 and 80:20](../images/spectrum-ratio.png)

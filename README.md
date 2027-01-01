@@ -9,7 +9,7 @@ An open firmware for the **Baofeng DM-32UV**, with a spectrum display, a faster 
 > **Experimental firmware.** You install it at your own risk. Keep a backup of your radio, and transmit only on
 > frequencies you are licensed to use.
 
-![The Operator, Instrument and Daylight home screens](images/home-screens.png)
+![The startup screen, and the Cyndrone home screen in the Standard, White/yellow and Light themes](images/cyndrone.png)
 
 ## What Cyn25 adds
 
@@ -17,11 +17,15 @@ An open firmware for the **Baofeng DM-32UV**, with a spectrum display, a faster 
   area around the VFO or your own range. The [Spectrum guide](guides/spectrum.md) explains the screen, the keys and
   the **Peaks:Waterfall** setting.
 - **Faster scan.** The VFO scan reads about 100 frequencies a second. Turn the knob to change its direction.
-- **Three home screens.** Operator, Instrument and Daylight show tones, bandwidth, power, squelch and the MDC1200 IDs
+- **The Cyndrone look.** Yellow on black, after *Murder Drones*, with calmer White/yellow, Gray/yellow, Light and High
+  contrast themes. Change it in **Settings > Display**.
+- **Four home screens.** Cyndrone, Operator, Instrument and Daylight show tones, bandwidth, power, squelch and the MDC1200 IDs
   heard, all at once.
 - **Call alert that keeps ringing.** A DMR call alert rings until you answer, dismiss it or 45 seconds pass. There are
   six ringtones and a silent setting.
 - **New startup, PROGRAM and About screens.**
+
+![The Operator, Instrument and Daylight home screens](images/home-screens.png)
 
 FM, DMR, P25, NXDN, M17, YSF, D-STAR and the other modes come from the base firmware.
 [Its README](https://github.com/donttellmeimcute/DM32-nxdn-p25#readme) explains them.
@@ -34,7 +38,7 @@ FM, DMR, P25, NXDN, M17, YSF, D-STAR and the other modes come from the base firm
 |---|---|---|
 | Spectrum with bars and waterfall | Yes | No |
 | VFO scan at about 100 frequencies a second | Yes | No |
-| Operator, Instrument and Daylight home screens | Yes | No |
+| Cyndrone, Operator, Instrument and Daylight home screens | Yes | No |
 | Call alert | Rings until you answer | Rings twice |
 | MDC1200 IDs on FM channels | Yes | No |
 | M17 and D-STAR | Yes, experimental | No |
@@ -87,7 +91,7 @@ The toolchain is needed once. All of Cyn25's changes are in [`firmware/cyn25.pat
 base's commit `ddd4f2f6`.
 
 To publish a version, set its number in `core/fork.h` (in the patch) and in `tools/site_config.json`, build it, then run
-`python3 tools/add_release.py v2.3` and `python3 tools/make_site.py`. The flasher then offers it.
+`python3 tools/add_release.py v2.3.1` and `python3 tools/make_site.py`. The flasher then offers it.
 
 ## Support
 
